@@ -1,0 +1,43 @@
+* { box-sizing: border-box; }
+body { margin: 0; font: 15px/1.4 system-ui, sans-serif; color: #1b1226; background: #f4f1ec; }
+main { width: 1500px; margin: auto; padding: 24px; }
+section { margin: 32px 0; }
+h2 { font-size: 20px; }
+h3, .phone p { margin: 0 0 8px; font-size: 13px; font-weight: 600; }
+.table { padding: 24px; }
+.light { background: #fff; color: #1b1226; }
+.dark { background: #14161c; color: #eee; }
+.felt { background: #24453f; color: #fff; }
+.names { display: grid; grid-template-columns: repeat(4, 128px); gap: 12px; margin-bottom: 10px; font-size: 12px; }
+.icons { display: flex; gap: 12px; align-items: center; margin-bottom: 18px; }
+.icons i { width: 1px; height: 32px; margin: 0 6px; background: #888; }
+.grid { display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px; }
+.large { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 18px; }
+.phones { display: flex; gap: 32px; }
+.phone { width: 390px; padding: 12px; }
+.phone p { margin-top: 14px; }
+.phone.light { background: #e4ece4; }
+.phone.dark { background: #16211f; }
+.hand { display: flex; align-items: flex-start; }
+.hand > * { flex: none; width: 74px; margin-right: -42px; }
+.tight .hand > * { margin-right: -46px; }
+.trick { display: grid; grid-template-columns: repeat(4, 74px); justify-content: space-between; gap: 8px; }
+figure { margin: 0; text-align: center; font-size: 12px; }
+.vision { margin-bottom: 14px; }
+.vision > div { display: flex; align-items: flex-start; gap: 8px; }
+.vision > div > svg { width: 82px; }
+.strips { display: flex; margin-right: 60px; align-items: flex-start; margin-left: 12px; }
+.strips > * { flex: none; width: 74px; margin-right: -46px; }
+.marks { display: flex; gap: 8px; }
+.marks > div { flex: 1; padding: 12px; font-size: 13px; }
+.marks span { display: inline-block; margin-right: 8px; }
+.social { position: relative; width: 1200px; height: 630px; overflow: hidden; background: #33224a; color: #fff7e6; }
+.fan > div { position: absolute; left: 230px; top: 130px; width: 250px; transform-origin: 50% 135%; }
+.title { position: absolute; left: 720px; top: 128px; width: 440px; }
+.title span { display: block; width: 104px; }
+.title h1 { margin: 14px 0 10px; font-size: 120px; line-height: 1; letter-spacing: -3px; }
+.title p { margin: 0 0 20px; font-size: 32px; line-height: 1.25; }
+.title small { font-size: 22px; color: #c3b8d3; }
+.called { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 18px; }
+.called > svg { width: 128px; }
+.called.small > svg { width: 64px; }

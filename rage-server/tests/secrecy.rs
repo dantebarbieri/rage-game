@@ -174,8 +174,14 @@ async fn play(rules: RuleOptions, dir: &std::path::Path) -> Played {
                 let res = reqwest::get(format!("http://{addr}/api{path}"))
                     .await
                     .unwrap();
-                assert_eq!(res.status() == 404, path.starts_with("/replays"), "{path}");
-                http.push(res.text().await.unwrap());
+                let status = res.status();
+                let body = res.text().await.unwrap();
+                // The other player's message may have ended the game by now.
+                if room.lock().await.phase == RoomPhase::GameOver {
+                    break;
+                }
+                assert_eq!(status == 404, path.starts_with("/replays"), "{path}");
+                http.push(body);
             }
         }
         players[seat].send(msg).await;

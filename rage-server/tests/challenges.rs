@@ -667,7 +667,7 @@ async fn a_bot_challenges_out_of_turn_and_is_not_asked_twice() {
     let lobby = lobby();
     let mut challenged = false;
     for _ in 0..40 {
-        let (code, _) = start_game(&lobby, challenges(), &["Skeptic", "Fibber"]).await;
+        let (code, _) = start_game(&lobby, challenges(), &["Random", "Random"]).await;
         let room = lobby.get_room(&code).unwrap();
         loop {
             {
@@ -701,7 +701,7 @@ async fn a_bot_challenges_out_of_turn_and_is_not_asked_twice() {
             return;
         }
     }
-    panic!("Skeptic never doubted Fibber");
+    panic!("no bot challenged on her turn");
 }
 
 /// Eight people and nobody else, every move over their own socket.

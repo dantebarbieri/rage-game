@@ -1,0 +1,31 @@
+# The whole thing on one machine: `docker compose up -d --build`, then open
+# http://localhost:8080.
+
+name: rage
+
+services:
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/frontend.Dockerfile
+    image: rage-frontend
+    restart: unless-stopped
+    ports:
+      - "${RAGE_FRONTEND_PORT:-8080}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  backend:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    image: rage-server
+    restart: unless-stopped
+    # Time to tell everyone to come back.
+    stop_grace_period: 15s
+    volumes:
+      - state:/data
+
+volumes:
+  state:

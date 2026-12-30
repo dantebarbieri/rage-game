@@ -1,0 +1,196 @@
+# Design
+
+How the engine is built and why. The rules have their own page, [rules.md](rules.md), and
+its Clarifications say how open questions were settled.
+
+## Engine
+
+`rage-core` has one state machine, `Game`, for play, simulation, replay and online rooms.
+
+- **`RuleOptions`** holds the four settings. They are independent, each has a default, and
+  unknown names or values are refused. **`Rules`** answers what they allow. Nothing else looks
+  at a setting.
+- **Every action names its player**, because challenges come out of turn. Only
+  `continue_to_next_round` belongs to nobody.
+- **Phases**: `bid`, `play`, `challenge_window`, `replace`, `round_over`, `game_over`. A
+  challenge is possible during `play` too. The window opens after the last card if anyone may
+  still challenge, and closes when the last of them has passed. The engine has no clock.
+  Whoever runs the game calls `timeout_action` for a player who takes too long.
+- **`Strategy`** gets a borrowed `StrategyView` and keeps no state. Each strategy declares
+  which settings it supports, `strategies_for(rules)` is the list every picker must use, and
+  the engine refuses a mismatch.
+- **Determinism.** A seed is a number below 2^53, or a random 256-bit key for online games, so
+  nobody can search for the shuffle that dealt their hand. It drives only shuffles. Each bot
+  decision gets its own generator from the seed, action number and seat, so a resumed game
+  continues identically. `GameHistory::verify` replays a history and compares everything.
+- **`ENGINE_REV`** must be raised when an old action log would replay differently.
+
+### Working out a trick
+
+`Round::work_out` starts from the stock and trump as they were before the trick and applies
+the cards on the table in order. It runs after every card, challenge and replacement, and
+nothing else changes the trump or the stock. So a caught card needs no undo code: it is just
+no longer on the table.
+
+The other way would have been to let each Change Rage keep the card it turned up. Then every
+caught Change Rage would use up part of the stock, and enough of them could empty it. Putting
+the cards back cannot run out, and removing a card never turns up anything new. The price is
+that everyone may know the next cards of the stock. The view lists them (`stock_known`), so
+that nobody gains by a better memory.
+
+A Wild gets its number when it is played, and keeps it. The number is always past every card
+of its color on the table, so two cards are never equal and a trick always has one winner.
+
+### Secrecy
+
+A view holds a player's own hand, everything face up, and cards others took back after being
+caught. Three things need care in Challenges:
+
+- `choices` marks a player's own illegal plays. Only they get the list.
+- On the table, `legal` is null for everyone but the player until a challenge settles it. It
+  is never filled in later in the game, even if a later card proves the lie.
+- The challenge window opens for every suspicious play, legal or not, so it tells nothing.
+
+A test changes every hidden card and the verdict of every untested play, and requires each view
+and each decision of every bot to stay the same.
+
+## Bots
+
+| Bot | Idea | In Challenges |
+|---|---|---|
+| Random | Random bids and cards | Breaks rules without noticing, challenges at random |
+| Hothead | Bids a third too much, best cards first | Honest, challenges fairly easily |
+| Monk | Bids close to zero and ducks | Honest, never challenges |
+| Steady | Bids what its hand is worth and steers toward it | Honest, never challenges |
+| Fibber | Counter that lies when it pays | Liar. Only offered here |
+| Skeptic | Counter that trusts nobody | Honest, very suspicious. Only offered here |
+| Spoiler | Counter that also plays against other bids | Honest, watches the leader |
+| Counter | Steady that remembers every card | Honest, challenges at good odds |
+| Mastermind | Plays the round out on many guesses at the hidden cards | Lies and challenges when it pays |
+
+**The shared core** (`strategies/common.rs`) gives each number card a chance to win a trick,
+from how many higher cards of its color are out, the size of the hands and the number of
+players. For each play it works out the chance to win this trick and the likely tricks from the
+rest of the hand, then prefers the play most likely to end on the bid, with few cards that
+could go either way. Its weights came from a random search over about 100 settings, which
+raised exact bids with four Counters from 48% to about 55%. Once a bid is lost, it goes for
+points.
+
+**Mastermind** deals the unseen cards so that they fit what is known: cards seen, colors a
+player was out of, and hands that suit each bid. A deal changes by random swaps, each kept as
+often as it makes the public facts more likely. It then plays each candidate card or bid out on
+the same deals, with the shared core in every seat, and drops the weaker half of them twice on
+the way. It values its own points less the average of the others.
+
+**Reading a lie.** From the unseen cards a bot works out how likely an honest player would be
+out of the led color. Together with how often it expects lies, more so from someone who has
+been shown to lie, this gives the chance that a play is illegal. All of it is public
+information.
+
+Floats use only plain arithmetic, so bots decide the same on a server and in any browser.
+
+## Measurements
+
+Apple M5 Max, engine revision 1. Intervals are 95%, and a tied win is split. Repeat them with
+the `arena` example in `rage-core`.
+
+**Default settings**, 6,000 games per column with random lineups and seats. Win percentage,
+average score, and share of bids hit exactly. There are only seven bots here, so tables of
+eight have one twice.
+
+| Bot | 2 players | 4 players | 8 players |
+|---|---|---|---|
+| Mastermind | 89.7 ± 1.4, 60, 54% | 52.7 ± 1.7, 61, 65% | 26.8 ± 1.0, 72, 77% |
+| Counter | 53.1 ± 2.3, 38, 40% | 26.4 ± 1.5, 45, 54% | 13.5 ± 0.8, 62, 70% |
+| Steady | 52.7 ± 2.3, 38, 40% | 25.8 ± 1.4, 45, 54% | 13.4 ± 0.8, 62, 70% |
+| Spoiler | 52.9 ± 2.3, 37, 40% | 24.3 ± 1.4, 44, 53% | 13.7 ± 0.8, 62, 70% |
+| Monk | 46.2 ± 2.4, 34, 39% | 29.4 ± 1.5, 48, 57% | 11.0 ± 0.7, 60, 70% |
+| Hothead | 43.5 ± 2.4, 32, 35% | 16.5 ± 1.3, 37, 48% | 9.2 ± 0.7, 57, 67% |
+| Random | 13.6 ± 1.6, 4, 20% | 0.2 ± 0.2, -8, 20% | 0.0 ± 0.0, -13, 20% |
+
+**Challenges**, the same. The last two columns are per game with four players.
+
+| Bot | 2 players | 4 players | 8 players | Lies, caught | Challenges |
+|---|---|---|---|---|---|
+| Mastermind | 93.1 ± 1.4 | 63.2 ± 1.8 | 38.5 ± 1.3 | 1.30, 0.07 | 0.03 |
+| Fibber | 57.6 ± 2.6 | 31.3 ± 1.7 | 23.2 ± 1.1 | 1.46, 0.08 | 0.02 |
+| Monk | 44.6 ± 2.7 | 25.0 ± 1.7 | 8.6 ± 0.7 | 0 | 0 |
+| Steady | 52.7 ± 2.6 | 24.4 ± 1.6 | 10.3 ± 0.8 | 0 | 0 |
+| Counter | 52.6 ± 2.7 | 24.1 ± 1.6 | 11.0 ± 0.8 | 0 | 0.03 |
+| Spoiler | 51.0 ± 2.7 | 22.9 ± 1.6 | 10.6 ± 0.8 | 0 | 0.02 |
+| Skeptic | 53.2 ± 2.6 | 19.0 ± 1.5 | 3.9 ± 0.5 | 0 | 1.41 |
+| Hothead | 41.1 ± 2.7 | 14.9 ± 1.4 | 6.3 ± 0.6 | 0 | 0.17 |
+| Random | 4.6 ± 1.1 | 0.0 ± 0.0 | 0.0 ± 0.0 | 11.26, 1.08 | 9.57 |
+
+**Lying pays.** A challenger risks 10 points, while the 10 points a liar loses help everyone at
+the table alike. With four players a challenge breaks even only if the play is a lie three times
+in four. A hand of ten is out of a given color about one time in four, so the first
+suspicious play of a stranger seldom looks that bad. Skeptic shows what challenging sooner
+costs. People who enjoy catching liars will change this balance, and the bots take note of
+proven lies.
+
+**Other settings.** With Classic scoring, action cards at any time and a chosen trump, all
+together and with four players, Mastermind wins 57.5 ± 1.6 and Monk only 10.3 ± 1.0, because
+an exact zero is worth half. The other bots except Random win 26% to 28%.
+
+**One bot changed.** One bot in a table of others, less the same deals with an ordinary bot in
+its seat:
+
+| Change | Players | Points a game | Wins in 100 |
+|---|---|---|---|
+| Counter for Steady, among Steadys, 6,000 games | 2 | +0.2 ± 0.3 | +0.2 ± 0.6 |
+| | 4 | +0.7 ± 0.4 | +0.4 ± 0.9 |
+| | 7 | +0.8 ± 0.3 | +0.4 ± 0.7 |
+| Mastermind for Counter, among Counters, 2,000 to 3,000 games | 2 | +47.3 ± 1.4 | +40.8 ± 1.9 |
+| | 3 | +26.0 ± 1.5 | +32.6 ± 2.6 |
+
+Counting cards alone is worth less than a point a game. Reading hands from bids and
+playing them out is what makes the difference.
+
+**Tuning Mastermind.** Against Counters, 4,000 games each, with 40,000 simulated cards unless
+stated. The version in use has 60,000 and counts the others' points in full (1).
+
+| Trial | 4 players, points | 8 players, points |
+|---|---|---|
+| 10,000 simulated cards | +16.8 ± 0.9 | +9.1 ± 0.7 |
+| 40,000 | +18.9 ± 0.9 | +12.0 ± 0.7 |
+| 120,000 | +19.7 ± 0.9 | +12.7 ± 0.7 |
+| Others' points count 0 | +17.5 ± 0.9 | +11.6 ± 0.7 |
+| Others' points count 1 | +19.0 ± 0.9 | +11.9 ± 0.7 |
+| Others' points count 2 | +17.4 ± 1.0 | +11.4 ± 0.7 |
+
+**Decision times** in WebAssembly under Node, milliseconds. Every seat the same bot, both
+rulesets:
+
+| Bot | Mean | 99% | Longest |
+|---|---|---|---|
+| Mastermind | 2.1 to 3.3 | 11 to 17 | 21 |
+| Counter | 0.002 to 0.004 | 0.01 or less | 0.1 |
+
+The rest are as quick as Counter.
+
+## Browser bindings
+
+`rage-wasm` passes JSON strings and holds no rules.
+
+- `game_info()` gives table sizes and the settings with their names. `rule_info(rules)`
+  checks settings, fills in defaults and lists the bots for them.
+- `LocalGame` holds every hidden card. The page asks for one player's view at a time.
+  `bot_act()` makes one move of any bot, which may be a challenge between two cards. The page
+  should leave time between moves for people to challenge.
+- **Saves** are a seed, the seats and an action log. They fix every shuffle, so they reveal all
+  hidden cards. **A live online game must never send one.**
+- `Replay` steps through a save. With no viewer it opens all hands and names the players whose
+  card on the table is illegal.
+- `SimulationBatch` plays a share of a batch. Shares are exact sums, so the split does not
+  change the result. Seats are shuffled for each game, and each game is one observation.
+
+## Tests
+
+- `tests/referee.rs` is a second implementation of the rules that shares no code with the
+  engine. It works on card text and rebuilds each trick by brute force. Random games for all
+  16 settings and 2 to 8 players must agree with it after every move: legal plays, trump, winners, scores,
+  penalties, who may challenge, and where all 112 cards are. Now and then it tries every card
+  of the pack in every way, and the engine must refuse all that the referee forbids.
+- `src/game/tests.rs` plays scripted tricks for each line of the rules, and checks secrecy.
+- `tests/engine.rs` covers whole bot games, saves, replays and tampered histories.

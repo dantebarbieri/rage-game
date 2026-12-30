@@ -22,6 +22,8 @@ interface Online {
 }
 
 const Context = createContext<Online>({ meta: null, unreachable: false, retry: () => {}, client: null });
+/** Nobody needs an account to play, so nobody waits longer than this for one. */
+const ACCOUNT_MS = 2000;
 const NOBODY: AccountState = { status: 'idle', account: null, games: [], matchmaking: null };
 
 /**
@@ -81,13 +83,22 @@ export function useAccount() {
   const getToken = useCallback(
     async (force = false) => {
       if (!client) return null;
-      try {
-        return await client.getToken('game', force);
-      } catch {
-        return null;
-      }
+      const token = client.getToken('game', force).catch(() => null);
+      // Forced once the server has refused a seat without its account.
+      if (force || client.getState().account) return token;
+      return Promise.race([token, new Promise<null>((resolve) => setTimeout(() => resolve(null), ACCOUNT_MS))]);
     },
     [client],
   );
   return { ...state, client, getToken };
+}
+
+/** True once a page has waited as long as it should for an account. */
+export function useWaited() {
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setWaited(true), ACCOUNT_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  return waited;
 }

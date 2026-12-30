@@ -9,7 +9,7 @@ import { roomPath, useMatch } from '@/components/online/match';
 import { SiteFooter, SiteHeader } from '@/components/site-header';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/field';
-import { useAccount, useOnline } from '@/lib/accounts';
+import { useAccount, useOnline, useWaited } from '@/lib/accounts';
 import { errorText } from '@/lib/engine';
 import {
   api,
@@ -59,6 +59,7 @@ function Join({ code, onSeat }: { code: string; onSeat: (session: string) => voi
   const [name, setName] = useState(savedName);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const waited = useWaited();
   const accountId = account?.id;
   const matched = roomPath(match.url)?.toUpperCase() === `/ROOMS/${code}`;
 
@@ -160,7 +161,7 @@ function Join({ code, onSeat }: { code: string; onSeat: (session: string) => voi
         )}
         <div className="flex flex-wrap gap-2">
           {info.joinable && (
-            <Button size="lg" type="submit" disabled={busy || status === 'connecting'}>
+            <Button size="lg" type="submit" disabled={busy || (status === 'connecting' && !waited)}>
               Take a seat
             </Button>
           )}
@@ -236,8 +237,9 @@ function Seated({ code, session, onLost }: { code: string; session: string; onLo
   const { meta, unreachable, retry } = useOnline();
   const { status, getToken } = useAccount();
   const [settings, update] = useSettings();
-  // A seat may belong to an account, so wait until it is known who this is.
-  const known = meta !== null && (!meta.accounts || status === 'ready' || status === 'unavailable');
+  const waited = useWaited();
+  // A seat may belong to an account, so give it a moment to say who this is.
+  const known = meta !== null && (!meta.accounts || status === 'ready' || status === 'unavailable' || waited);
   const { link, room, you, game, problem, updating, send, act, reconnect } = useRoom(
     code,
     session,

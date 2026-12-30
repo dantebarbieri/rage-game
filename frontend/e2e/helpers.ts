@@ -189,9 +189,14 @@ export const accusation = (seats: TestSeat[], legal: boolean) =>
 
 export async function openSave(page: Page, text: string) {
   await page.goto('/play');
+  const games = page.getByRole('link', { name: 'Continue', exact: true });
+  await expect(page.getByRole('heading', { name: 'Saved games' })).toBeVisible();
+  const before = await games.count();
   await page
     .getByLabel('Save file')
     .setInputFiles({ name: 'game.json', mimeType: 'application/json', buffer: Buffer.from(text) });
-  await page.getByRole('link', { name: 'Continue', exact: true }).first().click();
+  // The newest comes first, but reading the file takes a moment.
+  await expect(games).toHaveCount(before + 1);
+  await games.first().click();
   await page.waitForURL(/\/play\/.+/);
 }

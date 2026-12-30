@@ -11,8 +11,11 @@ import { rulesName } from '@/lib/rules-text';
 import type { ClientMessage, RoomState } from '@/lib/server';
 import type { RuleOptions } from '@/types';
 
-/** Good company, whatever the settings. */
-const FILL = ['Steady', 'Hothead', 'Monk', 'Counter'];
+/** Good company. With Challenges that takes one who lies and one who doubts. */
+const FILL = {
+  fair_play: ['Steady', 'Hothead', 'Monk', 'Counter'],
+  challenges: ['Steady', 'Fibber', 'Skeptic', 'Counter'],
+};
 const TIMERS = [null, 30, 60, 90, 120, 180];
 
 function ShareLink({ code }: { code: string }) {
@@ -158,7 +161,7 @@ export function Lobby(props: LobbyProps) {
     const able = ruleInfo(rules).strategies.map((s) => s.name);
     room.players.forEach(({ slot, player_type: type }) => {
       if (type.kind === 'Bot' && !able.includes(type.strategy)) {
-        send({ type: 'ConfigureSlot', slot, player_type: `Bot:${FILL[0]}` });
+        send({ type: 'ConfigureSlot', slot, player_type: `Bot:${FILL[rules.ruleset][0]}` });
       }
     });
     send({ type: 'SetRules', rules });
@@ -197,7 +200,7 @@ export function Lobby(props: LobbyProps) {
                     send({
                       type: 'ConfigureSlot',
                       slot,
-                      player_type: `Bot:${FILL[(bots + i) % FILL.length]}`,
+                      player_type: `Bot:${FILL[room.rules.ruleset][(bots + i) % 4]}`,
                     }),
                   )
                 }

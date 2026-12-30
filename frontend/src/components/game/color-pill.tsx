@@ -68,7 +68,8 @@ export function TrickFacts({
       {(bonus > 0 || mad > 0) && (
         <span className="rounded-full bg-seat px-2 py-0.5 font-semibold" data-part="stakes">
           {[bonus && `+${5 * bonus}`, mad && `-${5 * mad}`].filter(Boolean).join(' ')}
-          <span className="sr-only"> points for whoever wins this trick</span>
+          <span className="max-[374px]:sr-only"> points</span>
+          <span className="sr-only"> for whoever wins this trick</span>
         </span>
       )}
     </div>

@@ -284,6 +284,7 @@ Reconnect after any other close too, with growing pauses.
     "bonus_won": [0, 0, 0],
     "mad_won": [0, 0, 0],
     "challenge_points": [0, 0, 0],
+    "challenge_values": {"shown": 5, "gave_in": 10, "right": 5, "wrong": 5},
     "trump": "yellow", "led": "green", "leader": 1,
     "trick": [
       {"player": 1, "card": "0G", "named": null, "turned_up": [], "trump_after": "yellow", "suspicious": false, "legal": true, "challenged_by": null, "answer": null, "returned": null},
@@ -329,9 +330,12 @@ round ends, less the cards played since.
 
 **Challenge points.** `challenge_points` is what each player has gained or lost by challenges
 this round, with its sign. The same number is in each round's `results`. It counts in `totals`
-at once. Show these numbers rather than working them out from the rules: a player caught
-after showing their hand loses 5, one who gives in loses 10, the challenger gains 5 either way,
-and a wrong challenger loses 5.
+at once. Show these numbers rather than working them out.
+
+`challenge_values` is what a challenge moves, for texts and buttons. A player caught after
+showing their hand loses `shown`, and one who gives in loses `gave_in`. The challenger gains
+`right` either way, or loses `wrong` if the play was legal. They are part of the rules, not a
+setting, but may change, so do not write the numbers into the page.
 
 ### Other messages
 

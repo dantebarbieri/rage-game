@@ -1,0 +1,222 @@
+@import "tailwindcss";
+@import "@fontsource/barlow-condensed/600.css";
+@import "@fontsource/barlow-condensed/700.css";
+@import "@fontsource/barlow-condensed/800-italic.css";
+
+@custom-variant dark (&:is(.dark *));
+/* Fingers need bigger targets than a mouse does. */
+@custom-variant touch (@media (pointer: coarse));
+/* Neither a phone upright nor one on its side. */
+@custom-variant roomy (@media (min-width: 640px) and (min-height: 500px));
+
+/* Space at the sides of a page, clear of a notch. */
+@utility gutter {
+  padding-left: max(1rem, var(--inset-left));
+  padding-right: max(1rem, var(--inset-right));
+  @media (min-width: 640px) {
+    padding-left: max(1.5rem, var(--inset-left));
+    padding-right: max(1.5rem, var(--inset-right));
+  }
+}
+
+:root {
+  --background: #f6f2ee;
+  --foreground: #1b1226;
+  --card: #fffdfa;
+  --card-foreground: #1b1226;
+  --popover: #fffdfa;
+  --popover-foreground: #1b1226;
+  --primary: #b3122a;
+  --primary-foreground: #ffffff;
+  --secondary: #e8e1e4;
+  --secondary-foreground: #1b1226;
+  --muted: #ece6e6;
+  --muted-foreground: #5f5468;
+  --accent: #f3dede;
+  --accent-foreground: #1b1226;
+  --destructive: #b3122a;
+  --border: #d9d0d2;
+  --input: #a99fae;
+  --ring: #6a3fb0;
+  /* The table is gray like a sky before rain, so that all six colors and both kinds of action card stand out. */
+  --table: #d5dce4;
+  --table-foreground: #1b1226;
+  --table-muted: #4b4659;
+  --seat: #e9edf2;
+  --band: #c3ccd7;
+  /* Whose turn it is, and what is winning. */
+  --turn: #ffd23d;
+  --turn-foreground: #1b1226;
+  --made: #06613f;
+  --over: #a30f26;
+  /* Variables, so that tests can pretend to have a notch. */
+  --inset-top: env(safe-area-inset-top, 0px);
+  --inset-right: env(safe-area-inset-right, 0px);
+  --inset-bottom: env(safe-area-inset-bottom, 0px);
+  --inset-left: env(safe-area-inset-left, 0px);
+  /* Height of the bars at the bottom of the window; see bars.tsx. */
+  --bars: 0px;
+}
+
+.dark {
+  --background: #15101d;
+  --foreground: #efeaf4;
+  --card: #201929;
+  --card-foreground: #efeaf4;
+  --popover: #201929;
+  --popover-foreground: #efeaf4;
+  --primary: #ff8b98;
+  --primary-foreground: #24060c;
+  --secondary: #33293f;
+  --secondary-foreground: #efeaf4;
+  --muted: #2b2236;
+  --muted-foreground: #b6abc4;
+  --accent: #3a2c47;
+  --accent-foreground: #efeaf4;
+  --destructive: #ff8b98;
+  --border: #3c3149;
+  --input: #6d5f7d;
+  --ring: #c3a4ff;
+  --table: #262c36;
+  --table-foreground: #f1f3f6;
+  --table-muted: #b9c1cd;
+  --seat: #353d4a;
+  --band: #1b2028;
+  --made: #7fe3b4;
+  --over: #ffa3ad;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-table: var(--table);
+  --color-table-foreground: var(--table-foreground);
+  --color-table-muted: var(--table-muted);
+  --color-seat: var(--seat);
+  --color-band: var(--band);
+  --color-turn: var(--turn);
+  --color-turn-foreground: var(--turn-foreground);
+  --color-made: var(--made);
+  --color-over: var(--over);
+  --radius: 0.5rem;
+  --font-display: "Barlow Condensed", "Arial Narrow", sans-serif;
+}
+
+@layer base {
+  *,
+  ::after,
+  ::before {
+    border-color: var(--border);
+  }
+
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    overflow-wrap: break-word;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+/* Headings lean like the numbers on the cards. */
+@utility title {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-style: italic;
+  line-height: 1.05;
+}
+
+/* A color chosen for a card must never be the only thing that tells it apart, so this also lowers it. */
+.hand-card[data-state="blocked"] > * {
+  filter: saturate(0.4) brightness(0.62);
+}
+
+.hand-card {
+  transition: transform 160ms cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .arrive {
+    animation: arrive 260ms cubic-bezier(0.2, 0.8, 0.3, 1);
+  }
+  .toast {
+    animation: toast 220ms ease-out;
+  }
+  .thinking > * {
+    animation: thinking 1.2s infinite;
+  }
+  .thinking > :nth-child(2) {
+    animation-delay: 0.2s;
+  }
+  .thinking > :nth-child(3) {
+    animation-delay: 0.4s;
+  }
+  .nudge {
+    animation: nudge 240ms;
+  }
+}
+
+@keyframes arrive {
+  from {
+    transform: translateY(-14px) scale(1.12);
+    opacity: 0;
+  }
+}
+
+@keyframes toast {
+  from {
+    transform: scale(0.9);
+    opacity: 0;
+  }
+}
+
+@keyframes thinking {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+@keyframes nudge {
+  25% {
+    translate: -4px;
+  }
+  75% {
+    translate: 4px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hand-card {
+    transition: none;
+  }
+}
+
+/*
+ * A card on its way somewhere can pass the edge for a moment, as when a phone is turned.
+ * Chrome on Android would zoom out to show it, and stay that way.
+ */
+#root {
+  overflow-x: clip;
+}
+
+/* The shared account widget, in this site's colors. */
+accounts-header {
+  color: var(--foreground);
+  --account-header-surface: var(--card);
+  --account-header-accent: var(--primary);
+}

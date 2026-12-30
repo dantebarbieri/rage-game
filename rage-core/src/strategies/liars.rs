@@ -37,7 +37,7 @@ impl Strategy for Fibber {
                 "Forces everyone to think about challenges".into(),
             ],
             weaknesses: vec![
-                "Each time it is caught costs 10 points".into(),
+                "Each time it is caught costs points".into(),
                 "Once caught, it is watched".into(),
             ],
         }
@@ -102,7 +102,7 @@ impl Strategy for Skeptic {
                       about as likely as not, and sooner against a known liar."
                 .into(),
             strengths: vec!["A nightmare for liars".into()],
-            weaknesses: vec!["Pays 10 points for every honest player it accuses".into()],
+            weaknesses: vec!["Pays for every honest player it accuses".into()],
         }
     }
 

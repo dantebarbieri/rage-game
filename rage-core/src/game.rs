@@ -11,7 +11,7 @@ use crate::error::{GameError, Result};
 use crate::history::{
     GameHistory, PlayRecord, PlayerResult, ReturnedCard, RoundHistory, TrickRecord,
 };
-use crate::rules::{Answer, End, Name, PlayChoice, RuleOptions, Rules};
+use crate::rules::{Answer, ChallengeValues, End, Name, PlayChoice, RuleOptions, Rules};
 use crate::seed::GameSeed;
 use crate::strategies::Steady;
 use crate::strategy::{
@@ -301,6 +301,8 @@ pub struct WildNumbers {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GameView {
     pub rules: RuleOptions,
+    /// Points a challenge moves, as positive amounts.
+    pub challenge_values: ChallengeValues,
     pub viewer: Option<usize>,
     pub player_names: Vec<String>,
     pub phase: Phase,
@@ -988,6 +990,7 @@ impl Game {
         let round = &self.round;
         GameView {
             rules: self.rules.options(),
+            challenge_values: self.rules.challenge_values(),
             viewer,
             player_names: self.player_names.clone(),
             phase: self.phase,
@@ -1026,6 +1029,12 @@ impl Game {
             results: self.finished.iter().map(|r| r.results.clone()).collect(),
             winners: self.winners(),
         }
+    }
+
+    /// Play with other points for challenges, to try the balance.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn set_challenge_values(&mut self, values: ChallengeValues) {
+        self.rules = self.rules.with_challenge_values(values);
     }
 
     /// Change everything `viewer` cannot see: the hidden cards of the stock and

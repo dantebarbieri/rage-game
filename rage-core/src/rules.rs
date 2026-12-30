@@ -108,9 +108,8 @@ pub const SETTINGS: [Setting; 4] = [
             SettingChoice {
                 id: "challenges",
                 name: "Challenges",
-                summary: "Any card can be played, and others may challenge it. A caught player \
-                          loses 5 points, or 10 to keep the hand hidden, and the challenger \
-                          gains 5. A wrong challenge costs 5.",
+                summary: "Any card can be played, and others may challenge it. Being caught or \
+                          challenging wrongly costs points.",
             },
         ],
     },
@@ -218,6 +217,32 @@ pub enum Answer {
     GaveIn,
 }
 
+/// Points a challenge moves. These are part of the rules, not a setting.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChallengeValues {
+    /// Lost by a player whose shown hand proves the play illegal.
+    pub shown: i32,
+    /// Lost by a player who gives in.
+    pub gave_in: i32,
+    /// Won by a challenger who was right, or whose target gave in.
+    pub right: i32,
+    /// Lost by a challenger who was wrong.
+    pub wrong: i32,
+}
+
+pub const CHALLENGE_VALUES: ChallengeValues = ChallengeValues {
+    shown: 5,
+    gave_in: 10,
+    right: 5,
+    wrong: 5,
+};
+
+impl Default for ChallengeValues {
+    fn default() -> Self {
+        CHALLENGE_VALUES
+    }
+}
+
 /// The outcome of a challenge.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Settlement {
@@ -233,11 +258,15 @@ pub struct Settlement {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Rules {
     options: RuleOptions,
+    challenge_values: ChallengeValues,
 }
 
 impl From<RuleOptions> for Rules {
     fn from(options: RuleOptions) -> Self {
-        Rules { options }
+        Rules {
+            options,
+            ..Rules::default()
+        }
     }
 }
 
@@ -256,6 +285,19 @@ impl Rules {
     /// Cards dealt to each player. `round` counts from 0.
     pub fn hand_size(&self, round: usize) -> usize {
         Self::NUM_ROUNDS - round
+    }
+
+    pub fn challenge_values(&self) -> ChallengeValues {
+        self.challenge_values
+    }
+
+    /// Other values, for trials of the balance.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn with_challenge_values(self, challenge_values: ChallengeValues) -> Rules {
+        Rules {
+            challenge_values,
+            ..self
+        }
     }
 
     /// Whether illegal cards can be played, and challenged.
@@ -349,22 +391,16 @@ impl Rules {
 
     /// What the answer to a challenge leads to, when the play was legal or not.
     pub fn settle(&self, answer: Answer, legal: bool) -> Settlement {
-        match (answer, legal) {
-            (Answer::Shown, true) => Settlement {
-                player: 0,
-                challenger: -5,
-                taken_back: false,
-            },
-            (Answer::Shown, false) => Settlement {
-                player: -5,
-                challenger: 5,
-                taken_back: true,
-            },
-            (Answer::GaveIn, _) => Settlement {
-                player: -10,
-                challenger: 5,
-                taken_back: true,
-            },
+        let values = self.challenge_values;
+        let (player, challenger) = match (answer, legal) {
+            (Answer::Shown, true) => (0, -values.wrong),
+            (Answer::Shown, false) => (-values.shown, values.right),
+            (Answer::GaveIn, _) => (-values.gave_in, values.right),
+        };
+        Settlement {
+            player,
+            challenger,
+            taken_back: answer == Answer::GaveIn || !legal,
         }
     }
 
@@ -465,10 +501,16 @@ mod tests {
             let outcome = Rules::default().settle(answer, legal);
             (outcome.player, outcome.challenger, outcome.taken_back)
         };
-        assert_eq!(settle(Answer::Shown, true), (0, -5, false));
-        assert_eq!(settle(Answer::Shown, false), (-5, 5, true));
-        assert_eq!(settle(Answer::GaveIn, true), (-10, 5, true));
-        assert_eq!(settle(Answer::GaveIn, false), (-10, 5, true));
+        let ChallengeValues {
+            shown,
+            gave_in,
+            right,
+            wrong,
+        } = CHALLENGE_VALUES;
+        assert_eq!(settle(Answer::Shown, true), (0, -wrong, false));
+        assert_eq!(settle(Answer::Shown, false), (-shown, right, true));
+        assert_eq!(settle(Answer::GaveIn, true), (-gave_in, right, true));
+        assert_eq!(settle(Answer::GaveIn, false), (-gave_in, right, true));
     }
 
     #[test]

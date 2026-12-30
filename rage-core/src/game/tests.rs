@@ -2,8 +2,13 @@
 
 use super::*;
 use crate::card::parse_cards;
-use crate::rules::{ActionCards, ChangeRage, Ruleset};
+use crate::rules::{ActionCards, CHALLENGE_VALUES, ChangeRage, Ruleset};
 use crate::strategies::strategies_for;
+
+const SHOWN: i32 = CHALLENGE_VALUES.shown;
+const GAVE_IN: i32 = CHALLENGE_VALUES.gave_in;
+const RIGHT: i32 = CHALLENGE_VALUES.right;
+const WRONG: i32 = CHALLENGE_VALUES.wrong;
 
 fn challenges() -> RuleOptions {
     RuleOptions {
@@ -343,8 +348,8 @@ fn a_caught_player_pays_at_once_and_plays_another_card() {
     test(&mut game, 0, 1);
     let view = game.view(None);
     assert_eq!((view.phase, view.current_player), (Phase::Replace, Some(1)));
-    assert_eq!(view.totals, [5, -5, 0]);
-    assert_eq!(view.challenge_points, [5, -5, 0]);
+    assert_eq!(view.totals, [RIGHT, -SHOWN, 0]);
+    assert_eq!(view.challenge_points, [RIGHT, -SHOWN, 0]);
     assert_eq!(view.trick[1].card, None);
     assert_eq!(view.trick[1].challenged_by, Some(0));
     assert_eq!(view.known_cards[1], parse_cards("9G").unwrap());
@@ -384,7 +389,7 @@ fn a_wrong_challenge_costs_the_challenger_and_settles_the_play() {
     test(&mut game, 3, 1);
     let view = game.view(None);
     assert_eq!(view.phase, Phase::Play);
-    assert_eq!(view.totals, [0, 0, 0, -5]);
+    assert_eq!(view.totals, [0, 0, 0, -WRONG]);
     assert_eq!(view.trick[1].legal, Some(true));
     assert_eq!(view.trick[1].card, Some("9G".parse().unwrap()));
     for player in [0, 2, 3] {
@@ -521,7 +526,7 @@ fn giving_in_does_not_tell_whether_the_play_was_legal() {
         let view = innocent.view(viewer);
         assert_eq!(view, liar.view(viewer));
         assert_eq!(view.phase, Phase::Replace);
-        assert_eq!(view.challenge_points, [0, -10, 5]);
+        assert_eq!(view.challenge_points, [0, -GAVE_IN, RIGHT]);
         assert_eq!(view.trick[1].answer, Some(Answer::GaveIn));
         assert_eq!(view.trick[1].returned.unwrap().legal, None);
         assert!(view.seen_hands.iter().all(Option::is_none));
@@ -563,7 +568,7 @@ fn undoing_a_change_puts_its_cards_back() {
     replace(&mut game, "3R");
     assert_eq!(game.view(None).trump, Some(Color::Yellow));
     test(&mut game, 3, 2);
-    assert_eq!(game.view(None).totals, [5, -5, 0, -5]);
+    assert_eq!(game.view(None).totals, [RIGHT, -SHOWN, 0, -WRONG]);
 }
 
 #[test]
@@ -665,8 +670,8 @@ fn challenge_points_stay_in_the_score_of_the_round() {
     let view = game.view(None);
     let points: Vec<i32> = view.results[0].iter().map(|r| r.points).collect();
     // Player 0 missed a bid of zero with one trick, and accused wrongly.
-    assert_eq!(points, [1 - 5 - 5, 10]);
-    assert_eq!(view.results[0][0].challenge_points, -5);
+    assert_eq!(points, [1 - 5 - WRONG, 10]);
+    assert_eq!(view.results[0][0].challenge_points, -WRONG);
     assert_eq!(view.totals, points);
     assert!(game.waiting_for().is_empty());
 }

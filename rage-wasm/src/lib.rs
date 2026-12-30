@@ -2,7 +2,7 @@
 
 use rage_core::card::Card;
 use rage_core::game::{ENGINE_REV, Game, GameView, PlayerAction};
-use rage_core::rules::{RuleOptions, Rules, SETTINGS, Setting};
+use rage_core::rules::{ChallengeValues, RuleOptions, Rules, SETTINGS, Setting};
 use rage_core::save::{SavedGame, Seat};
 use rage_core::seed::GameSeed;
 use rage_core::simulator::{Simulator, SimulatorConfig, Tally};
@@ -52,6 +52,8 @@ struct RuleInfo {
     /// Complete, with the defaults filled in.
     rules: RuleOptions,
     may_be_rated: bool,
+    /// Points a challenge moves. Not a setting.
+    challenge_values: ChallengeValues,
     strategies: Vec<Bot>,
 }
 
@@ -84,6 +86,7 @@ pub fn rule_info(rules: &str) -> Js<String> {
     json(&RuleInfo {
         rules,
         may_be_rated: rules.may_be_rated(),
+        challenge_values: Rules::from(rules).challenge_values(),
         strategies: strategies_for(&rules)
             .iter()
             .map(|s| Bot {
@@ -503,6 +506,8 @@ mod tests {
         assert!(!plain["strategies"].to_string().contains("Fibber"));
         let open = read(rule_info(r#"{"ruleset":"challenges"}"#));
         assert_eq!(open["may_be_rated"], false);
+        let values = json!({"shown": 5, "gave_in": 10, "right": 5, "wrong": 5});
+        assert_eq!(open["challenge_values"], values);
         assert!(open["strategies"].to_string().contains("Fibber"));
     }
 

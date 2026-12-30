@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use rage_core::card::Card;
 use rage_core::error::GameError;
 use rage_core::game::{Game, Phase, PlayerAction};
-use rage_core::rules::RuleOptions;
+use rage_core::rules::{CHALLENGE_VALUES, RuleOptions};
 use rand::{RngExt, SeedableRng, rngs::StdRng};
 use serde_json::{Value, json};
 
@@ -305,15 +305,20 @@ impl Referee {
             self.seen.insert((challenger, target));
         }
         if show && !lie {
-            self.points(challenger, -5);
+            self.points(challenger, -CHALLENGE_VALUES.wrong);
         } else {
             let card = std::mem::take(&mut down.card);
             down.back = Some((card.clone(), lie, show));
             (down.color, down.number) = (None, None);
             self.hands[target].push(card);
             self.gap = Some(place);
-            self.points(target, if show { -5 } else { -10 });
-            self.points(challenger, 5);
+            let loss = if show {
+                CHALLENGE_VALUES.shown
+            } else {
+                CHALLENGE_VALUES.gave_in
+            };
+            self.points(target, -loss);
+            self.points(challenger, CHALLENGE_VALUES.right);
         }
         self.settle();
         !show && !lie

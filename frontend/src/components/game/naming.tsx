@@ -6,6 +6,7 @@ import { ColorPill } from '@/components/game/color-pill';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { whyNot } from '@/lib/table';
+import { wildOutcome } from '@/lib/wild';
 import type { Color, GameView, PlayChoice } from '@/types';
 
 /** Asks for the color of a Wild and then its number, or for the new trump of a Change. */
@@ -41,9 +42,13 @@ export function Naming({
               : only
                 ? whyNot(view).replace(/play (\w+)\.$/, 'make your Wild $1.')
                 : picked
-                  ? 'High wins against every card of its color. Low loses to them all.'
+                  ? `High is above every other ${picked} card, and Low is below them all.`
                   : view.led
-                    ? `${COLOR_NAMES[view.led]} was led. A Wild in another color can win only if it is trump.`
+                    ? view.trump
+                      ? view.trump === view.led
+                        ? `${COLOR_NAMES[view.led]} was led and is trump. A Wild in another color cannot win now.`
+                        : `${COLOR_NAMES[view.led]} was led. A Wild in another color can win only if it is trump.`
+                      : `${COLOR_NAMES[view.led]} was led, and there is no trump. A Wild in another color cannot win now.`
                     : 'Your Wild sets the color that others must follow.'}
           </DialogDescription>
         </DialogHeader>
@@ -68,25 +73,33 @@ export function Naming({
             <div className="grid grid-cols-2 gap-3">
               {(['high', 'low'] as const).map((end) => {
                 const choice = named(picked, end);
+                const { text, why } = wildOutcome(view, picked, end);
                 return (
                   <button
                     key={end}
                     type="button"
                     disabled={!choice}
-                    className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 bg-card p-3 outline-none hover:border-ring focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                    className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 bg-card p-3 text-center outline-none [@media(max-height:480px)]:flex-row [@media(max-height:480px)]:gap-3 [@media(max-height:480px)]:text-left hover:border-ring focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
                     onClick={() => choice && onChoose(choice)}
                   >
                     <PlayingCard
                       card={{ kind: 'wild' }}
                       called={{ color: picked, number: numbers[end] }}
                       decorative
-                      style={{ width: 'min(6.5rem, 18vh)' }}
+                      className="shrink-0"
+                      style={{ width: 'min(6.5rem, 16vh)' }}
                     />
-                    <span className="text-base font-bold">
-                      {end === 'high' ? 'High' : 'Low'}: {picked} {numbers[end]}
-                    </span>
-                    <span className="text-sm text-muted-foreground">
-                      {end === 'high' ? `To win: beats every ${picked}` : `To lose: under every ${picked}`}
+                    <span className="flex min-w-0 flex-col gap-2 [@media(max-height:480px)]:gap-1">
+                      <span className="text-base font-bold">
+                        {end === 'high' ? 'High' : 'Low'}:{' '}
+                        <span className="whitespace-nowrap">
+                          {picked} {numbers[end]}
+                        </span>
+                      </span>
+                      <span className="text-sm font-semibold" data-part="outcome">
+                        {text}
+                      </span>
+                      <span className="text-sm text-muted-foreground">{why}</span>
                     </span>
                   </button>
                 );
@@ -109,7 +122,11 @@ export function Naming({
               >
                 <SuitIcon color={color} decorative className="size-6 shrink-0" />
                 {COLOR_NAMES[color]}
-                {color === view.trump && <span className="ml-auto text-sm font-semibold">trump</span>}
+                {(color === view.trump || (wild && color === view.led)) && (
+                  <span className="ml-auto text-right text-sm leading-4 font-semibold">
+                    {[color === view.trump && 'trump', wild && color === view.led && 'led'].filter(Boolean).join(', ')}
+                  </span>
+                )}
               </button>
             ))}
           </div>

@@ -48,7 +48,7 @@ export const sortHand = (hand: CardCode[]) => [...hand].sort((a, b) => place(a) 
 export function actionHelp(code: CardCode, chooses: boolean): string | null {
   switch (code) {
     case 'Wild':
-      return 'You say its color, and whether it is the highest or the lowest card.';
+      return 'You say its color, and whether it is the highest or the lowest of that color.';
     case 'Change':
       return chooses ? 'You pick a new trump color. It counts at once.' : 'Turns up a new trump color. It counts at once.';
     case 'Out':

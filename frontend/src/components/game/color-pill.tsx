@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { PALETTE, SuitIcon } from '@/components/cards/suits';
+import { change } from '@/lib/cards';
 import { cn } from '@/lib/utils';
 import type { Color } from '@/types';
 
@@ -9,7 +10,7 @@ export function ColorPill({ color, children, className }: { color: Color; childr
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-sm font-semibold whitespace-nowrap ring-1 ring-black/40',
+        'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-sm font-semibold whitespace-nowrap ring-1 ring-black/40 max-[374px]:px-1.5 max-[374px]:text-[0.8125rem]',
         className,
       )}
       style={{ background: base, color: ink }}
@@ -47,9 +48,10 @@ export function TrickFacts({
   /** Nobody plays cards yet, so nothing about leading. */
   waiting?: boolean;
 }) {
+  const worth = 5 * (bonus - mad);
   return (
-    <div className="flex min-h-7 flex-wrap items-center gap-x-2 gap-y-1 min-[375px]:gap-x-3 text-sm text-table-foreground">
-      <span className="inline-flex items-center gap-1.5" data-part="trump">
+    <div className="flex min-h-7 flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-table-foreground max-[374px]:text-[0.8125rem] min-[375px]:gap-x-3">
+      <span className="inline-flex items-center gap-1 min-[375px]:gap-1.5" data-part="trump">
         {trump ? (
           <>
             <span className="font-medium">Trump</span>
@@ -60,16 +62,23 @@ export function TrickFacts({
         )}
       </span>
       {!waiting && (
-        <span className="inline-flex items-center gap-1.5" data-part="led">
+        <span className="inline-flex items-center gap-1 min-[375px]:gap-1.5" data-part="led">
           <span className="font-medium">Led</span>
           {led ? <ColorPill color={led} /> : <span className="text-table-muted">none yet</span>}
         </span>
       )}
       {(bonus > 0 || mad > 0) && (
-        <span className="rounded-full bg-seat px-2 py-0.5 font-semibold" data-part="stakes">
-          {[bonus && `+${5 * bonus}`, mad && `-${5 * mad}`].filter(Boolean).join(' ')}
-          <span className="max-[374px]:sr-only"> points</span>
-          <span className="sr-only"> for whoever wins this trick</span>
+        <span
+          role="note"
+          aria-label={
+            worth === 0
+              ? 'The Bonus and Mad cards in this trick cancel out'
+              : `Whoever wins this trick ${worth > 0 ? 'gets' : 'loses'} ${Math.abs(worth)} points for the cards in it`
+          }
+          className="rounded-full bg-seat px-2 py-0.5 font-semibold whitespace-nowrap max-[374px]:px-1.5"
+          data-part="stakes"
+        >
+          Trick: {change(worth)}
         </span>
       )}
     </div>

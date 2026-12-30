@@ -25,7 +25,7 @@ const open = async (page, save, options = slow) => {
   await openSave(page, save());
 };
 const follow = (n) => at({}, n, (v) => turn(v) && v.round === 0 && v.tricks.length === 1 && v.trick.length === n - 1 && v.choices.length > 0 && v.choices.length < v.hand.length - 2);
-const wild = at({}, 4, (v) => turn(v) && v.round < 3 && v.led && v.trump && v.hand.includes('Wild') && v.choices.some((c) => c.card === 'Wild' && c.named.color !== v.led));
+const wild = at({}, 4, (v) => turn(v) && v.round < 3 && v.led && v.trump && v.trump !== v.led && v.hand.includes('Wild') && v.choices.some((c) => c.card === 'Wild' && c.named.color !== v.led));
 const lie = at(CHALLENGES, 4, (v) => turn(v) && v.round < 2 && v.led && v.choices.some((c) => !c.legal && /^\d/.test(c.card)));
 const suspect = at(CHALLENGES, 4, (v) => v.round < 2 && v.phase === 'play' && v.can_challenge.length === 1);
 const window_ = at(CHALLENGES, 8, (v) => v.round < 2 && v.phase === 'challenge_window' && v.can_challenge.length > 1);
@@ -40,6 +40,15 @@ const playFirst = async (page) => {
 const goto = (path) => async (page) => {
   await page.goto(path);
   await page.getByRole('heading', { level: 1 }).waitFor();
+};
+
+const stakes = at({}, 4, (v) => turn(v) && v.trump === 'purple' && v.led === 'orange' && v.trick.some((p) => p.card === 'Mad' || p.card === 'Bonus'));
+const call = async (page, part) => {
+  await open(page, wild);
+  await tapCard(page, 'Wild');
+  await main(page, 'Choose').click();
+  const colors = page.getByRole('dialog').locator('button').filter({ hasText: /^(Red|Blue|Green|Yellow|Orange|Purple)/ });
+  await (part ? colors.filter({ hasText: part }) : colors.filter({ hasNotText: /trump|led/ })).first().click();
 };
 
 export const SCENES = {
@@ -58,7 +67,10 @@ export const SCENES = {
   won8: { run: async (page) => { await open(page, last(8)); await playFirst(page); await page.getByRole('button', { name: 'Go on' }).waitFor(); } },
   won2: { run: async (page) => { await open(page, last(2)); await playFirst(page); await page.getByRole('button', { name: 'Go on' }).waitFor(); } },
   wild: { run: async (page) => { await open(page, wild); await tapCard(page, 'Wild'); await main(page, 'Choose').click(); } },
-  numbers: { run: async (page) => { await open(page, wild); await tapCard(page, 'Wild'); await main(page, 'Choose').click(); await page.getByRole('dialog').locator('button').filter({ hasText: /Red|Blue|Green|Purple/ }).first().click(); } },
+  numbers: { run: (page) => call(page, 'trump') },
+  'numbers-led': { run: (page) => call(page, 'led') },
+  'numbers-off': { run: (page) => call(page, null) },
+  stakes: { run: (page) => open(page, stakes) },
   lie: { run: async (page) => { await open(page, lie); await page.locator('.hand-card[data-state=blocked]').first().click({ position: { x: 12, y: 24 } }); await main(page, 'Play').click(); } },
   suspect: { run: (page) => open(page, suspect) },
   accuse: { run: async (page) => { await open(page, suspect); await page.getByRole('button', { name: /^Challenge / }).click(); } },

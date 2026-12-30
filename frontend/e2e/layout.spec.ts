@@ -115,6 +115,33 @@ test('the Wild fits every phone', async ({ page }) => {
   expect(await findings(page)).toEqual([]);
 });
 
+test('trump, the led color and what the trick is worth share one line', async ({ page }) => {
+  await settings(page, { speed: 'slow', wait: true });
+  const long = ['orange', 'purple', 'yellow'];
+  await openSave(
+    page,
+    moment(
+      {},
+      crowd.slice(0, 4),
+      (v) =>
+        v.phase === 'play' &&
+        v.current_player === 0 &&
+        v.trump !== v.led &&
+        long.includes(v.trump!) &&
+        long.includes(v.led!) &&
+        v.trick.some((p) => p.card === 'Mad' || p.card === 'Bonus'),
+    ),
+  );
+  await expect(page.getByRole('note', { name: /^Whoever wins this trick (gets|loses) \d+ points/ })).toHaveText(/^Trick: [+-]\d+$/);
+  expect(await findings(page)).toEqual([]);
+  await page.setViewportSize({ width: 320, height: 568 });
+  const tops = await page
+    .locator('[data-part=trump], [data-part=led], [data-part=stakes]')
+    .evaluateAll((parts) => parts.map((p) => p.getBoundingClientRect()).map((b) => Math.round(b.top + b.height / 2)));
+  expect(tops).toHaveLength(3);
+  expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(6);
+});
+
 for (const path of ['/', '/play', '/online', '/rules', '/simulator', '/replay', '/party/broken']) {
   test(`${path} fits every phone`, async ({ page }) => {
     await page.goto(path);

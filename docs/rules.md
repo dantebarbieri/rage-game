@@ -5,7 +5,7 @@ the default and the others are table settings.
 
 ## Sources
 
-- **A**: [AMIGO rule sheet 00990, version 2.3, 2020](https://blog.amigo-spiele.de/content/ap/rule/00990-DE-AmigoRule.pdf) (German). The base for everything below.
+- **A**: [AMIGO rule sheet 00990, version 2.3, 2020](https://blog.amigo-spiele.de/content/ap/rule/00990-DE-AmigoRule.pdf) (German). The base for everything below, except Out Rage, which follows F, and Wild Rage, which follows the owner's rule.
 - **A1**: [an older AMIGO sheet](https://www.ggnf.de/spielanleitungen/rage/rage.pdf) (German). Agrees with A.
 - **F**: [Fundex manual](https://www.manualslib.com/manual/55521/Fundex-Games-Rage.html) (English).
 - **R**: [a write-up with the reneging penalty](https://ourpastimes.com/rage-card-game-rules-6702363.html). The only source found for challenges; A, A1 and the parts of F that were read do not mention them.
@@ -17,9 +17,9 @@ the default and the others are table settings.
 
 | Card | Count | Effect |
 |---|---|---|
-| Wild Rage | 2 | The player names a color. It is the highest card of that color and counts as a number card. If both Wilds in a trick are the same color, the second is higher (A; F says the first) |
+| Wild Rage | 2 | The player names a color, and High or Low. It is then a number card of that color, see [Wild Rage](#wild-rage) |
 | Change Rage | 4 | New trump at once, for this trick too |
-| Out Rage | 4 | No trump for this trick. Unless a later Change Rage in the trick sets one, a new trump is turned up after the trick (A; in F there is no trump for the rest of the round) |
+| Out Rage | 4 | No trump from this moment, for this trick and the rest of the round, until a Change Rage is played (F). In A it lasts for one trick, and then a new trump is turned up |
 | Bonus Rage | 3 | +5 to whoever wins the trick |
 | Mad Rage | 3 | -5 to whoever wins the trick |
 
@@ -43,11 +43,25 @@ and the deal passes left.
 
 After ten rounds the highest total wins. Ties share the win.
 
+### Wild Rage
+
+The owner's rule. In A and F the player names only a color and the Wild is its highest card.
+If both Wilds in a trick have the same color, A says the second is higher and F the first.
+
+- The player names a color and either **High** or **Low**. The app works out the number.
+- High is 16 and Low is -1. If the other Wild in the trick has the same color and took 16,
+  High is 17. If it took -1, Low is -2. In general High is one above the highest of 15 and
+  the Wilds of that color on the table, and Low is one below the lowest of 0 and those Wilds.
+  So a Wild never has the number of another card of its color, and a trick is never tied.
+- Within a color the higher number wins, whatever the order of play. A Wild named in the
+  trump color is a trump, even when it is Low.
+- Naming the led color follows, High or Low. Leading a Wild sets the led color.
+
 ## Settings
 
 | Setting | Default | Other |
 |---|---|---|
-| Ruleset | **Cannot lie**: only legal plays are possible | **Challenges**, below |
+| Ruleset | **Fair Play**: only legal plays are possible | **Challenges**, below |
 | Scoring | **Miss costs 5**: +1 a trick, +10 for an exact bid (zero too), -5 for a miss, and the ±5 cards (A) | **Classic**: +1 a trick, +10 for an exact bid but +5 for an exact zero, nothing for a miss, and the ±5 cards (F) |
 | Action cards | **When you cannot follow** (A, F) | **Any time** (a variant in F). Number cards must still follow |
 | Change Rage | **Flip**: turn up cards until a number card appears. It may be the same color again (A) | **Choose**: the player names a color other than the present trump (F) |
@@ -74,3 +88,54 @@ The penalties are from R. It does not say what happens to the card, so the rest 
 ## Rated play
 
 Default settings only. Challenges and the other settings are for casual games.
+
+## Clarifications
+
+Where the text above leaves room, the engine does this.
+
+**Cards**
+
+- With an Out Rage the turned-up cards go under the stock, as in A, although the rest of the
+  card follows F. It never matters for play, because the stock cannot be used up in a round. At least 32 cards are left after the deal, at most 16 of them action cards, and a
+  round needs at most five number cards.
+- High and Low are worked out for each color apart, because numbers are only compared within
+  a color. Two Wilds in different colors can both be 16.
+- An action card other than a Wild has no color. It never follows, never wins against a
+  number card or Wild, and never sets the led color.
+- If an action card is led and a color comes later, the first card cannot win the trick.
+- With *Any time*, a Wild is an action card: it may name any color even if its player could
+  follow.
+- With *Choose*, "the present trump" is the trump at the place of the card in the trick. After
+  an Out Rage there is none, so any color may be named.
+
+**Scoring**
+
+- The point for each trick counts whether or not the bid was hit, in both scorings.
+
+**Challenges**
+
+- A play that the settings always allow is not suspicious. With *Any time* that is every
+  action card.
+- Once a play has been challenged, everybody knows the verdict, so nobody can challenge it
+  again. "Once each" is read as once for each play.
+- Passing covers the whole trick. Someone who passes can no longer challenge in it, even if a
+  caught card is replaced afterward. Nobody has to pass before the last card is down.
+- While a caught player picks another card, nobody can challenge. After that everyone who has
+  not passed can go on.
+- A card that is taken back was seen by all, so the app shows that its player still holds it.
+- An illegal play that nobody challenged is never revealed during the game. The replay of a
+  finished game shows it.
+- A choice that no hand could make legal is refused, not open to challenge: naming the present
+  trump with a Change Rage, or a color for a card that takes none.
+- **Working the trick out again.** The trump and the stock go back to how they were before the
+  trick, and the cards on the table are applied in order. So a caught Change Rage puts the
+  cards it turned up back on top of the stock in the same order, and a later Change Rage in
+  the trick turns up those cards instead of its own. A caught Out Rage brings back the trump
+  and the turned-up cards. Taking a card back never turns up a new one. Cards put back have
+  been seen, and the app keeps showing them. A replacement can turn up new cards if it is a
+  Change Rage itself, which only *Any time* allows.
+- A trump color chosen with a Change Rage stands, even if undoing an earlier card makes it the
+  trump that was there already.
+- A Wild keeps its number once it is on the table, even if the other Wild is taken back. A
+  replacement Wild gets its number from the Wilds on the table at that moment, without the
+  card that was taken back.

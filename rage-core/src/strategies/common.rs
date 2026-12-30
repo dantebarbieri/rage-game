@@ -444,14 +444,15 @@ fn doubt(void: f32, lies: f32) -> f32 {
     lied / (void + lied).max(1e-6)
 }
 
-/// How often to expect a lie from someone with this record. A suspicious play that
-/// nobody tested says nothing in their favor, and giving in says something
-/// against them without proving it.
+/// How often to expect a lie from someone with this record when they could
+/// follow. Giving in says something against them without proving it.
 fn dishonesty(seen: Reputation, stranger: f32) -> f32 {
-    let (lies, honest) = (seen.proven_lies as f32, seen.proven_honest as f32);
-    let gave_in = seen.gave_in as f32;
-    (lies + 0.6 * gave_in + 3.0 * stranger) / (lies + honest + gave_in + 3.0)
+    let lies = seen.proven_lies as f32 + 0.6 * seen.gave_in as f32;
+    (lies + TRUST * stranger) / (lies + seen.followed as f32 + TRUST)
 }
+
+/// How many plays it takes to know a player better than the table.
+const TRUST: f32 = 8.0;
 
 /// The chance of a lie at which a challenge breaks even, when each point of
 /// `rivalry` counts what an average opponent loses. `insight` is what seeing the

@@ -64,6 +64,8 @@ pub struct PublicTrick {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Reputation {
     pub suspicious_plays: u32,
+    /// Times the player followed the led color, so they could have lied.
+    pub followed: u32,
     /// Suspicious plays that turned out to be illegal: the player showed their
     /// hand, or played a card later that they should have followed with.
     pub proven_lies: u32,
@@ -71,6 +73,10 @@ pub struct Reputation {
     pub proven_honest: u32,
     /// Times the player gave in and no card has told why.
     pub gave_in: u32,
+    /// Challenges the player made.
+    pub challenges: u32,
+    /// Suspicious plays of others they let pass, in finished tricks.
+    pub let_pass: u32,
 }
 
 /// Everything one player may legally know when deciding, and nothing else.

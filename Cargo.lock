@@ -117,6 +117,7 @@ name = "rage-core"
 version = "0.1.0"
 dependencies = [
  "chacha20",
+ "rage-core",
  "rand",
  "serde",
  "serde_json",

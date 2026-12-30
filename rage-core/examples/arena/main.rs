@@ -6,13 +6,19 @@
 //! arena pair <settings> <players> <games> <A> <B>   the same, minus the same deals with B in A's seat
 //! arena same <settings> <players> <games> <bot>     one bot everywhere
 //! arena time <settings> <players> <games> <bot>     how long its decisions take
+//! arena balance <settings> <players> <games> <values> [table...]
+//!                                                   fixed habits against judging each case
+//! arena reveal <settings> <players> <games>         what a hand shown to one opponent is worth
 //! ```
 //!
+//! Values are the points of a challenge as `shown,gave_in,right,wrong`.
 //! Settings are `default`, or any of `challenges`, `classic`, `any_time` and
 //! `choose` joined by commas. A bot is a name, or `key=value,...` for a trial
 //! Mastermind. The last columns count, for each game, illegal plays, those
 //! caught, challenges, those that were right, and innocent plays given up. Seats are shuffled in every game. Intervals are 95%, from the
 //! normal approximation over games.
+
+mod balance;
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -58,36 +64,30 @@ fn bot(name: &str) -> Box<dyn Strategy> {
             "caution" => w.caution = x,
             "suspicion" => w.suspicion = x,
             "insight" => w.insight = x,
+            "vigilance" => w.vigilance = x,
+            "fear" => w.fear = x,
             _ => panic!("no such weight: {key}"),
         }
     }
     Box::new(trial)
 }
 
-fn play(
-    rules: RuleOptions,
-    games: usize,
-    seed: u64,
-    lineup: &(dyn Fn(usize, &mut ChaCha12Rng) -> Vec<String> + Sync),
-) -> Vec<(Vec<String>, GameStats)> {
+/// Run a job for each number on every core but two, in order.
+fn spread<T: Send>(jobs: usize, job: &(dyn Fn(usize) -> T + Sync)) -> Vec<T> {
     let threads =
         std::thread::available_parallelism().map_or(4, |n| n.get().saturating_sub(2).max(1));
     let next = AtomicUsize::new(0);
-    let mut results: Vec<(usize, Vec<String>, GameStats)> = std::thread::scope(|scope| {
+    let mut results: Vec<(usize, T)> = std::thread::scope(|scope| {
         let workers: Vec<_> = (0..threads)
             .map(|_| {
                 scope.spawn(|| {
                     let mut out = Vec::new();
                     loop {
                         let i = next.fetch_add(1, Ordering::Relaxed);
-                        if i >= games {
+                        if i >= jobs {
                             return out;
                         }
-                        let seed = seed.wrapping_add(i as u64);
-                        let names = lineup(i, &mut ChaCha12Rng::seed_from_u64(seed ^ 0xa5a5));
-                        let bots: Vec<_> = names.iter().map(|n| bot(n)).collect();
-                        let history = play_game(rules, &bots, seed).unwrap();
-                        out.push((i, names, GameStats::from_history(&history)));
+                        out.push((i, job(i)));
                     }
                 })
             })
@@ -98,7 +98,22 @@ fn play(
             .collect()
     });
     results.sort_by_key(|r| r.0);
-    results.into_iter().map(|(_, n, s)| (n, s)).collect()
+    results.into_iter().map(|r| r.1).collect()
+}
+
+fn play(
+    rules: RuleOptions,
+    games: usize,
+    seed: u64,
+    lineup: &(dyn Fn(usize, &mut ChaCha12Rng) -> Vec<String> + Sync),
+) -> Vec<(Vec<String>, GameStats)> {
+    spread(games, &|i| {
+        let seed = seed.wrapping_add(i as u64);
+        let names = lineup(i, &mut ChaCha12Rng::seed_from_u64(seed ^ 0xa5a5));
+        let bots: Vec<_> = names.iter().map(|n| bot(n)).collect();
+        let history = play_game(rules, &bots, seed).unwrap();
+        (names, GameStats::from_history(&history))
+    })
 }
 
 fn mean_ci(values: &[f64]) -> (f64, f64) {
@@ -223,6 +238,13 @@ fn time(rules: RuleOptions, players: usize, games: usize, name: &str) {
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    if let ["reveal", rules, players, games] = args[..] {
+        return balance::reveal(
+            settings(rules),
+            players.parse().unwrap(),
+            games.parse().unwrap(),
+        );
+    }
     let [mode, rules, players, games, ref bots @ ..] = args[..] else {
         eprintln!("usage: arena field|duel|pair|same|time ... (see the top of this file)");
         return;
@@ -282,6 +304,7 @@ fn main() {
                 vec![name.to_string(); players]
             }));
         }
+        ("balance", [values, tables @ ..]) => balance::run(options, players, games, values, tables),
         ("time", [name]) => time(options, players, games, name),
         _ => eprintln!("unknown mode or wrong number of bots"),
     }

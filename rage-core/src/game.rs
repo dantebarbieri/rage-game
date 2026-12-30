@@ -1037,6 +1037,12 @@ impl Game {
         self.rules = self.rules.with_challenge_values(values);
     }
 
+    /// Show one player's hand to another, to measure what it is worth.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn reveal_hand(&mut self, viewer: usize, player: usize) {
+        self.round.seen[viewer][player] = Some(self.round.hands[player].clone());
+    }
+
     /// Change everything `viewer` cannot see: the hidden cards of the stock and
     /// of the other hands, and whether plays were legal where no hand was shown.
     #[cfg(any(test, feature = "test-support"))]
@@ -1249,7 +1255,28 @@ fn reputations(
                     None => claims.push((play.player, color, false)),
                 }
             }
+            if led.is_some() && play.card.and_then(Card::color) == led {
+                player.followed += 1;
+            }
             led = led.or(play.card.and_then(|c| c.color_in_play(named)));
+        }
+    }
+    for (at, plays) in finished
+        .iter()
+        .map(|t| &t.plays[..])
+        .chain([trick])
+        .enumerate()
+    {
+        for play in plays.iter().filter(|p| p.suspicious) {
+            match play.challenged_by {
+                Some(challenger) => seen[challenger].challenges += 1,
+                None if at < finished.len() => {
+                    for (player, seen) in seen.iter_mut().enumerate() {
+                        seen.let_pass += u32::from(player != play.player);
+                    }
+                }
+                None => {}
+            }
         }
     }
     seen
@@ -1258,9 +1285,12 @@ fn reputations(
 fn add_reputations(sums: &mut [Reputation], new: &[Reputation]) {
     for (sum, new) in sums.iter_mut().zip(new) {
         sum.suspicious_plays += new.suspicious_plays;
+        sum.followed += new.followed;
         sum.proven_lies += new.proven_lies;
         sum.proven_honest += new.proven_honest;
         sum.gave_in += new.gave_in;
+        sum.challenges += new.challenges;
+        sum.let_pass += new.let_pass;
     }
 }
 

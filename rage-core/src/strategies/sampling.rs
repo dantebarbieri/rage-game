@@ -300,6 +300,43 @@ impl<'a> Playout<'a> {
         }
     }
 
+    /// The table between two cards, or before the finished trick is taken away.
+    pub fn between(
+        view: &StrategyView,
+        reading: &Reading,
+        odds: &'a Odds,
+        world: &'a World,
+    ) -> Playout<'a> {
+        let mut playout = Playout::new(view, reading, odds, world);
+        playout.placed = view.trick.len();
+        playout.turn = (view.leader + playout.placed) % playout.players;
+        playout
+    }
+
+    /// Give the card in this place back to its player, who moves next.
+    pub fn take_back(&mut self, view: &StrategyView, place: usize) {
+        let mut trick = TrickState::new(None);
+        let mut trump = view.trump;
+        for (at, play) in view.trick.iter().enumerate() {
+            let Some(card) = play.card else { continue };
+            if at == place {
+                let id = id_in(self.public, card);
+                self.public &= !bit(id);
+                self.hands[play.player] |= bit(id);
+                self.turn = play.player;
+                // Only right if no later card changed the trump again.
+                if (card == Card::CHANGE || card == Card::OUT) && place > 0 {
+                    trump = view.trick[place - 1].trump_after;
+                }
+            } else {
+                trick.play(play.player, card, play.named, play.trump_after);
+            }
+        }
+        trick.trump = trump;
+        self.trick = trick;
+        self.placed -= 1;
+    }
+
     pub fn play(&mut self, play: Move) {
         let card = card_of(play.id);
         self.hands[self.turn] &= !bit(play.id);
@@ -325,7 +362,7 @@ impl<'a> Playout<'a> {
         }
     }
 
-    fn finish_trick(&mut self) {
+    pub fn finish_trick(&mut self) {
         let winner = self.trick.winner().unwrap_or(self.turn);
         self.won[winner] += 1;
         self.bonus[winner] += i32::from(self.trick.bonus) - i32::from(self.trick.mad);
@@ -335,7 +372,7 @@ impl<'a> Playout<'a> {
         self.turn = winner;
     }
 
-    fn quick_move(&self) -> Move {
+    pub fn quick_move(&self) -> Move {
         let hand = self.hands[self.turn];
         let seat = Seat {
             odds: self.odds,

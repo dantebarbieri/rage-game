@@ -83,3 +83,16 @@ test('a game that ends after the connection was lost is sent once it is back', a
   await expect.poll(() => service.saved.length).toBe(1);
   await expect(note).toHaveCount(0);
 });
+
+test('nobody waits long for accounts that cannot be reached', async ({ page, context }) => {
+  const other = await context.newPage();
+  for (const p of [page, other]) (await signIn(p)).up = false;
+  await page.addInitScript(() => localStorage.setItem('rage.name', 'Ann'));
+  await page.goto('/online');
+  await page.getByRole('button', { name: 'Start a table' }).click();
+  await page.waitForURL(/\/rooms\/.+/, { timeout: 10_000 });
+  await other.addInitScript(() => localStorage.removeItem('rage.rooms'));
+  await other.goto(page.url());
+  await other.getByRole('button', { name: 'Take a seat' }).click({ timeout: 10_000 });
+  await expect(other.getByText('(you)')).toBeVisible({ timeout: 10_000 });
+});

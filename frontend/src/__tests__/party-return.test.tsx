@@ -10,7 +10,7 @@ import RoomRoute from '@/routes/room';
 vi.mock('@/lib/accounts', () => {
   const online = { meta: {}, unreachable: false, retry: () => {}, client: null };
   const account = { account: null, status: 'idle', client: null, getToken: async () => null };
-  return { useOnline: () => online, useAccount: () => account };
+  return { useOnline: () => online, useAccount: () => account, useWaited: () => true };
 });
 
 const ID = '3f0c8a52-9d3e-4c1b-8a77-2f5f4c0e9b11';

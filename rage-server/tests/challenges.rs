@@ -292,6 +292,230 @@ async fn the_window_has_one_deadline_and_then_closes_for_everyone() {
     );
 }
 
+/// Someone has been challenged, in the middle of a trick, for a lie or for an
+/// honest play. Returns the challenger and the target too.
+async fn challenged(lobby: &Lobby, lie: bool) -> (SharedRoom, Vec<String>, usize, usize) {
+    let suspected = move |g: &Game| {
+        let seen = g.snapshot().trick;
+        let open = |p: &&rage_core::history::PlayRecord| p.suspicious && p.legal != lie;
+        let target = seen.iter().find(open).map(|p| p.player);
+        target.filter(|_| g.phase() == Phase::Play)
+    };
+    let (room, sessions) = people_until(lobby, 4, |g| suspected(g).is_some()).await;
+    let mut g = room.lock().await;
+    let target = suspected(game(&g)).unwrap();
+    let challenger = someone_else(game(&g), target);
+    let trick = trick_place(game(&g));
+    g.challenge(challenger, trick, target).unwrap();
+    assert_eq!(game(&g).phase(), Phase::Answer);
+    drop(g);
+    (room, sessions, challenger, target)
+}
+
+fn answer(room: &mut Room, target: usize, show: bool) {
+    let seq = count(room);
+    let action = PlayerAction::Answer {
+        player: target,
+        show,
+    };
+    room.act(target, seq, action).unwrap();
+}
+
+#[tokio::test]
+async fn an_answer_has_a_deadline_of_its_own_and_then_the_turn_starts_again() {
+    for (lie, timer) in [(false, None), (true, None), (false, Some(60))] {
+        let lobby = lobby();
+        let (room, _, _, target) = challenged(&lobby, lie).await;
+        let mut g = room.lock().await;
+        g.timing = Timing::default();
+        g.turn_timer_secs = timer;
+        let left = g.time_left().unwrap();
+        assert!(left <= g.timing.answer && left > g.timing.answer - Duration::from_secs(5));
+        assert!(matches!(g.tick(), Ok(Tick::Wait(_))));
+        // Not even dropping out makes a difference.
+        g.players[target].conn = None;
+        g.players[target].disconnected_at = Some(Instant::now());
+        g.step_start -= left;
+        assert_eq!(g.tick(), Ok(Tick::Acted));
+        let expected = PlayerAction::Answer {
+            player: target,
+            show: !lie,
+        };
+        assert_eq!(g.action_log.last(), Some(&expected));
+        assert!(!g.players[target].away);
+        let next = if lie { Phase::Replace } else { Phase::Play };
+        assert_eq!(game(&g).phase(), next);
+        match (timer, g.time_left()) {
+            (Some(secs), Some(left)) => assert!(left > Duration::from_secs(secs - 1)),
+            (timer, left) => assert_eq!((timer, left), (None, None)),
+        }
+    }
+}
+
+#[tokio::test]
+async fn nothing_else_happens_until_the_answer_is_there() {
+    let lobby = lobby();
+    let (room, _, challenger, target) = challenged(&lobby, true).await;
+    let mut g = room.lock().await;
+    let (seq, trick) = (count(&g), trick_place(game(&g)));
+    for seat in 0..4 {
+        for other in 0..4 {
+            assert_eq!(g.challenge(seat, trick, other).unwrap_err(), STALE);
+        }
+        assert_eq!(g.pass(seat, trick), Ok(()));
+        let show = PlayerAction::Answer {
+            player: target,
+            show: true,
+        };
+        assert_eq!(g.act(seat, seq, show).is_err(), seat != target);
+        if seat == target {
+            break;
+        }
+    }
+    assert_eq!(count(&g), seq + 1);
+    assert!(game(&g).view(Some(challenger)).seen_hands[target].is_some());
+}
+
+/// Every socket at the table, and what each was sent about the hand.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_shown_hand_reaches_the_challenger_and_nobody_else() {
+    let lobby = lobby();
+    let (room, sessions, challenger, target) = challenged(&lobby, false).await;
+    let code = room.lock().await.code.clone();
+    let watcher = lobby.spectate_room(&code, "Eve", None).await.unwrap();
+    let addr = serve(new_state(lobby)).await;
+    let mut all: Vec<&str> = sessions.iter().map(String::as_str).collect();
+    all.push(watcher.as_str());
+    let (seq, hand) = {
+        let g = room.lock().await;
+        let view = game(&g).view(Some(target));
+        (count(&g), serde_json::to_value(view.hand.unwrap()).unwrap())
+    };
+    let mut clients = Vec::new();
+    for session in &all {
+        let mut c = Client::connect(addr, &code, session).await;
+        let first = c.wait_for("GameState").await;
+        assert_eq!(first["state"]["challenge"]["target"], target);
+        assert_eq!(
+            first["state"]["seen_hands"],
+            json!([null, null, null, null])
+        );
+        clients.push(c);
+    }
+    let show = json!({ "type": "answer", "player": target, "show": true });
+    clients[target]
+        .send(json!({ "type": "Action", "seq": seq, "action": show }))
+        .await;
+    for c in &mut clients {
+        c.until("the answer", |v| v["seq"] == seq + 1).await;
+    }
+    // The same again for everyone who comes back.
+    for session in &all {
+        let mut c = Client::connect(addr, &code, session).await;
+        c.wait_for("GameState").await;
+        clients.push(c);
+    }
+    for (i, c) in clients.iter().enumerate() {
+        let who = i % all.len();
+        let expected = if who == challenger {
+            hand.clone()
+        } else {
+            json!(null)
+        };
+        assert_eq!(c.game["state"]["seen_hands"][target], expected, "{who}");
+        if who != challenger && who != target {
+            let said = c.log.concat();
+            assert!(!said.contains(&hand.to_string()), "{who} got the hand");
+        }
+    }
+}
+
+/// Two tables that differ only in whether the play was a lie cannot be made to
+/// order, so this looks at every message about each kind instead.
+#[tokio::test(flavor = "multi_thread")]
+async fn giving_in_never_tells_whether_the_play_was_legal() {
+    for lie in [false, true] {
+        let lobby = lobby();
+        let (room, sessions, _, target) = challenged(&lobby, lie).await;
+        let code = room.lock().await.code.clone();
+        let watcher = lobby.spectate_room(&code, "Eve", None).await.unwrap();
+        let addr = serve(new_state(lobby)).await;
+        let mut all: Vec<&str> = sessions.iter().map(String::as_str).collect();
+        all.push(watcher.as_str());
+        let mut clients = Vec::new();
+        for session in &all {
+            let mut c = Client::connect(addr, &code, session).await;
+            c.wait_for("GameState").await;
+            clients.push(c);
+        }
+        let place = {
+            let mut g = room.lock().await;
+            answer(&mut g, target, false);
+            let trick = game(&g).snapshot().trick;
+            trick.iter().position(|p| p.player == target).unwrap()
+        };
+        for session in &all {
+            clients.push(Client::connect(addr, &code, session).await);
+        }
+        for (i, c) in clients.iter_mut().enumerate() {
+            let seat = i % all.len();
+            if c.game["state"]["phase"] != "replace" {
+                c.until("the new state", |v| v["state"]["phase"] == "replace")
+                    .await;
+            }
+            let state = &c.game["state"];
+            let play = &state["trick"][place];
+            assert_eq!(play["answer"], "gave_in");
+            assert_eq!(play["legal"], json!(null));
+            let known = if seat == target {
+                json!(!lie)
+            } else {
+                json!(null)
+            };
+            assert_eq!(play["returned"]["legal"], known, "seat {seat}");
+            assert_eq!(state["seen_hands"], json!([null, null, null, null]));
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_restart_keeps_an_open_challenge_and_a_shown_hand() {
+    let dir = tempfile::tempdir().unwrap();
+    let play_on = async |lobby: &Lobby| {
+        resume::restore_rooms(lobby);
+        let room = lobby.rooms.iter().next().unwrap().value().clone();
+        room.lock().await.timing = Timing::default();
+        room
+    };
+    let (challenger, target) = {
+        let mut lobby = persistent_lobby(dir.path());
+        lobby.max_rooms = 100;
+        let (room, _, challenger, target) = challenged(&lobby, false).await;
+        // Other tables that did not lead to anything are not of interest.
+        let code = room.lock().await.code.clone();
+        lobby.rooms.retain(|c, _| *c == code);
+        let db = rusqlite::Connection::open(dir.path().join("game.db")).unwrap();
+        db.execute("DELETE FROM game_rooms WHERE room_code != ?1", [&code])
+            .unwrap();
+        (challenger, target)
+    };
+    {
+        let lobby = persistent_lobby(dir.path());
+        let room = play_on(&lobby).await;
+        let mut g = room.lock().await;
+        assert_eq!(game(&g).phase(), Phase::Answer);
+        assert!(g.time_left().unwrap() > Duration::from_secs(14));
+        answer(&mut g, target, true);
+    }
+    let lobby = persistent_lobby(dir.path());
+    let room = play_on(&lobby).await;
+    let g = room.lock().await;
+    for seat in 0..4 {
+        let seen = &game(&g).view(Some(seat)).seen_hands[target];
+        assert_eq!(seen.is_some(), seat == challenger);
+    }
+}
+
 /// The caught player's turn to replace their card.
 async fn caught(lobby: &Lobby) -> (SharedRoom, Vec<String>, usize) {
     let (room, sessions) = people_until(lobby, 3, |g| !liars(g).is_empty()).await;
@@ -300,6 +524,7 @@ async fn caught(lobby: &Lobby) -> (SharedRoom, Vec<String>, usize) {
     let seat = someone_else(game(&g), target);
     let trick = trick_place(game(&g));
     g.challenge(seat, trick, target).unwrap();
+    answer(&mut g, target, true);
     assert_eq!(game(&g).phase(), Phase::Replace);
     assert_eq!(game(&g).current_player(), Some(target));
     drop(g);
@@ -541,6 +766,9 @@ async fn play_seat(mut p: Client, seat: usize) {
             },
             "bid" if mine => json!({ "type": "Action", "seq": seq, "action": {
                 "type": "bid", "player": seat, "tricks": 1,
+            } }),
+            "answer" if mine => json!({ "type": "Action", "seq": seq, "action": {
+                "type": "answer", "player": seat, "show": moves % 2 == 0,
             } }),
             "play" | "replace" if mine => {
                 let choice = pick(&view["choices"]).unwrap();

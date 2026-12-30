@@ -82,7 +82,13 @@ pub fn careless_move(game: &Game, seat: usize) -> PlayerAction {
     let random = strategy_by_name("Random").unwrap();
     match game.bot_action(seat, random.as_ref()).unwrap() {
         Some(play @ (PlayerAction::Bid { .. } | PlayerAction::Play { .. })) => play,
-        _ => good_move(game, seat),
+        _ => match good_move(game, seat) {
+            PlayerAction::Answer { player, .. } => PlayerAction::Answer {
+                player,
+                show: game.action_count().is_multiple_of(2),
+            },
+            action => action,
+        },
     }
 }
 

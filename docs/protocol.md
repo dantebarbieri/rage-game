@@ -286,9 +286,9 @@ Reconnect after any other close too, with growing pauses.
     "challenge_points": [0, 0, 0],
     "trump": "yellow", "led": "green", "leader": 1,
     "trick": [
-      {"player": 1, "card": "0G", "named": null, "turned_up": [], "trump_after": "yellow", "suspicious": false, "legal": true, "challenged_by": null, "returned": null},
-      {"player": 2, "card": "Wild", "named": {"color": "yellow", "number": 16}, "turned_up": [], "trump_after": "yellow", "suspicious": true, "legal": null, "challenged_by": null, "returned": null},
-      {"player": 0, "card": "4P", "named": null, "turned_up": [], "trump_after": "yellow", "suspicious": true, "legal": true, "challenged_by": null, "returned": null}
+      {"player": 1, "card": "0G", "named": null, "turned_up": [], "trump_after": "yellow", "suspicious": false, "legal": true, "challenged_by": null, "answer": null, "returned": null},
+      {"player": 2, "card": "Wild", "named": {"color": "yellow", "number": 16}, "turned_up": [], "trump_after": "yellow", "suspicious": true, "legal": null, "challenged_by": null, "answer": null, "returned": null},
+      {"player": 0, "card": "4P", "named": null, "turned_up": [], "trump_after": "yellow", "suspicious": true, "legal": true, "challenged_by": null, "answer": null, "returned": null}
     ],
     "winning": 2,
     "tricks": [
@@ -299,6 +299,8 @@ Reconnect after any other close too, with growing pauses.
     "can_challenge": [2],
     "turned_up": ["3Y"], "stock_known": [], "stock_count": 102,
     "known_cards": [[], [], []],
+    "challenge": null,
+    "seen_hands": [null, null, null],
     "totals": [5, 54, -10],
     "results": [],
     "winners": []
@@ -322,14 +324,13 @@ the seed. After the game all of it is in the replay.
 **Shown hands.** `seen_hands` holds the hands that others showed the receiver when challenged.
 Only the challenger ever gets one, and gets it again after reconnecting. If a player gives in
 instead, nobody is told whether the play really was illegal, and `legal` stays null for
-everyone else. The replay tells after the game. (The names here are planned, and the engine may
-settle on others.)
+everyone else. The replay tells after the game. A shown hand stays in `seen_hands` until the
+round ends, less the cards played since.
 
 **Challenge points.** `challenge_points` is what each player has gained or lost by challenges
 this round, with its sign. The same number is in each round's `results`. It counts in `totals`
 at once. Show these numbers rather than working them out from the rules: a caught player loses
-10 and the challenger gains 5, and a wrong challenger loses 5. (Older engine builds call the
-fields `penalties` and `penalty`, and count only losses, as positive numbers.)
+10 and the challenger gains 5, and a wrong challenger loses 5.
 
 ### Other messages
 
@@ -425,8 +426,28 @@ challenger alone, and the play is judged, or gives in and counts as caught:
 {"type": "Action", "seq": 285, "action": {"type": "answer", "player": 2, "show": true}}
 ```
 
-A caught player then replaces the card, as after any lost challenge. Nobody else can do
-anything until the answer is there.
+Meanwhile `current_player` is the challenged player, `challenge` says who asks, and nobody
+else can do anything:
+
+```json
+{"phase": "answer", "current_player": 2, "waiting_for": [2], "challenge": {"challenger": 0, "target": 2}}
+```
+
+After it, the play in `trick` says what happened, in `challenged_by` and `answer`:
+
+| `answer` | `legal` | `returned` | Next |
+|---|---|---|---|
+| `"shown"` | true | null | The play stands and the game goes on where it was |
+| `"shown"` | null until the card is replaced | `{"card": "8P", "named": null, "legal": false}` | `replace` |
+| `"gave_in"` | null until the card is replaced | `{"card": "8P", "named": null, "legal": null}` | `replace` |
+
+After giving in, `returned.legal` is null for everyone but the player themselves. While the
+card is missing, `card` is null.
+
+If the time runs out, the engine shows the hand when the play was legal and gives in when it
+was not. No message says that an answer came from the clock. People who watch the clock can
+still work it out, and so what the play was. That is accepted, and the page should not point
+it out.
 
 ### Between rounds
 
@@ -442,7 +463,7 @@ ready, or after 60 seconds. A late one is accepted and does nothing.
 | Phase | Time | When it runs out |
 |---|---|---|
 | `bid`, `play`, `replace` | The turn timer, 60 seconds unless the host changed it | Steady, a plain honest bot, makes this one move |
-| `answer` | 15 seconds, even with the turn timer off | The engine answers for them |
+| `answer` | 15 seconds, even with the turn timer off | The engine answers for them, see [Answering a challenge](#answering-a-challenge) |
 | `challenge_window` | 8 seconds for everyone together, even with the turn timer off | Everyone left passes |
 | `round_over` | 60 seconds | The next round starts |
 
@@ -467,9 +488,9 @@ state: each `GameState` is the truth when it is sent. What it does is wait befor
 | A challenge has just been settled | 2.5 seconds |
 | A person may still challenge the newest play | 3 seconds |
 
-The last one happens only with Challenges. In the challenge window it ends early once every
-person who could challenge has passed. A bot's own challenge waits just as long, so people get the first chance. In the
-challenge window bots pass or challenge after the same wait.
+The last one happens only with Challenges, and a bot's own challenge waits just as long, so
+people get the first chance. In the challenge window bots pass or challenge after the same
+wait, or sooner once every person who could challenge has passed.
 
 **A finished trick.** When the last card is settled the state jumps straight to the next trick:
 `trick` is empty, and the finished one is the last of `tricks`. With it comes `hold_ms`, what

@@ -274,6 +274,8 @@ fn check(played: &Played, rules: RuleOptions) -> usize {
         }
     }
     let mut hidden = 0;
+    // Hands shown, and given up without being shown: honest plays and lies.
+    let mut answers = [0; 3];
     for (seq, messages) in captured.iter().enumerate() {
         for (viewer, v) in messages {
             for key in keys(v) {
@@ -296,8 +298,19 @@ fn check(played: &Played, rules: RuleOptions) -> usize {
             );
         }
         if let Some(action) = played.actions.get(seq) {
+            if let PlayerAction::Answer { player, show } = *action {
+                let trick = game.snapshot().trick;
+                let lie = trick.iter().any(|p| p.player == player && !p.legal);
+                answers[if show { 0 } else { 1 + usize::from(lie) }] += 1;
+            }
             game.apply(*action).unwrap();
         }
+    }
+    if rules != fair() {
+        assert!(
+            !answers.contains(&0),
+            "not every answer came up: {answers:?}"
+        );
     }
     hidden
 }
@@ -321,6 +334,7 @@ async fn no_message_depends_on_anything_hidden() {
         };
         let hex: String = key.iter().map(|b| format!("{b:02x}")).collect();
         let printed = String::from_utf8(logs.0.lock().unwrap().clone()).unwrap();
+        assert!(!printed.contains("legal") && !printed.contains("show"));
         let mut heard: Vec<(Option<usize>, &String)> = Vec::new();
         for (viewer, log) in &played.logs {
             heard.extend(log.iter().map(|t| (*viewer, t)));

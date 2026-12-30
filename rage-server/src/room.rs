@@ -59,6 +59,8 @@ pub struct Timing {
     pub challenge_pause: Duration,
     /// How long a finished trick can be challenged, for everyone together.
     pub challenge_window: Duration,
+    /// To answer a challenge.
+    pub answer: Duration,
     /// Longest pause to read the scores between rounds.
     pub round_break: Duration,
     /// With the turn timer off, how long an absent player holds up the table.
@@ -74,6 +76,7 @@ impl Default for Timing {
             trick_pause: Duration::from_millis(2500),
             challenge_pause: Duration::from_secs(3),
             challenge_window: Duration::from_secs(8),
+            answer: Duration::from_secs(15),
             round_break: Duration::from_secs(60),
             absent: Duration::from_secs(120),
             forfeit_grace: accounts::FORFEIT_GRACE,
@@ -1106,7 +1109,7 @@ impl Room {
 
     /// How long bots leave the table as it is before they do something.
     fn bot_pause(&self, game: &Game) -> Duration {
-        let settled = matches!(self.action_log.last(), Some(PlayerAction::Challenge { .. }));
+        let settled = matches!(self.action_log.last(), Some(PlayerAction::Answer { .. }));
         if self.person_may_challenge(game) {
             self.timing.challenge_pause
         } else if self.trick_ended || settled {
@@ -1174,6 +1177,7 @@ impl Room {
         }
         let current = game.current_player();
         let waiting = game.waiting_for();
+        let answering = game.phase() == Phase::Answer;
         let mut bots_in = Duration::MAX;
         if self.bots_declined != Some(game.action_count()) {
             bots_in = self
@@ -1225,7 +1229,8 @@ impl Room {
             return Ok(Tick::Wait(left.min(bots_in)));
         }
         self.time_out(seat)?;
-        if absent && self.ledger != Some(LedgerMode::Rated) {
+        // An answer has too short a time to conclude that someone has left.
+        if absent && !answering && self.ledger != Some(LedgerMode::Rated) {
             self.players[seat].away = true;
             self.bots_declined = None;
             self.room_changed();
@@ -1269,6 +1274,8 @@ impl Room {
                 self.timing.challenge_window
             }
             _ if self.bot_for(game.current_player()?).is_some() => return None,
+            // The whole table waits for these, so the turn timer has no say.
+            Phase::Answer => self.timing.answer,
             _ => Duration::from_secs(self.turn_timer_secs?),
         };
         // The players are shown the finished trick first.

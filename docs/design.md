@@ -244,8 +244,93 @@ The rest are as quick as Counter.
 - `SimulationBatch` plays a share of a batch. Shares are exact sums, so the split does not
   change the result. Seats are shuffled for each game, and each game is one observation.
 
+## Online play
+
+`rage-server` (axum) holds up to 100 rooms in memory and writes every action to SQLite before
+anyone sees its result, so games resume after a crash or a deploy. It never judges a play: it
+passes actions to the engine and sends out views. [protocol.md](protocol.md) has every
+endpoint, message and clock.
+
+The accounts client keeps its outbox in the same database file and writes to it in
+transactions that need the runtime to finish. A save that waited for one of those on a
+runtime worker could stop the only thread able to finish it, until SQLite gave up after five
+seconds. So every use of the database goes through `Store::db`, which hands the worker's other
+tasks to another thread first (`blocking.rs`). Bots think there too. The room stays locked
+meanwhile, so its moves keep their order, and a move that cannot be saved is undone.
+`tests/one_worker.rs` checks this with a single worker thread.
+
+### Secrecy online
+
+- **No message describes a move.** A socket wakes when its room changes and is sent only its
+  own `RoomState` and its own `GameView`. There is no broadcast to filter wrongly, and no
+  separate news of a challenge, a shown hand or a missed deadline.
+- Replays exist only after a game ends. If anyone played with an account, only those accounts
+  may open it, and everyone else gets the same 404 as for an unknown game.
+- Seeds, hands and verdicts are never logged and never sent to accounts during a game.
+- The session token is sent in the first WebSocket message, never in a URL.
+- Bots wait equally long after a suspicious play whether or not it was legal.
+- `tests/secrecy.rs` changes everything hidden under a running server and requires every
+  client to receive exactly the same bytes.
+- One thing can be inferred and is accepted. A player whose time to answer runs out shows the
+  hand if the play was legal and gives in if not. Someone who watches the clock may notice.
+
+### Moves out of turn
+
+An ordinary move carries the `seq` of the state it answers, and any other `seq` is refused.
+So a double tap can never play twice. That does not work for challenges: with several people
+passing at once, all but the first would be refused. Challenges and passes name the round and
+trick instead. A player has one card in a trick and it can be challenged once, so round, trick
+and player can only mean one card. Too late is an error that changes nothing.
+
+### Time online
+
+- The server owns the pace. Bots wait longer after a trick has ended or a challenge was
+  settled, and long enough for people to challenge a suspicious play. Nobody waits when there
+  is nothing to challenge, so Fair Play loses no time.
+- States are never held back. When a trick ends, `hold_ms` tells the page how long to leave it
+  on the table, and the next player's clock starts after that.
+- The challenge window and the answer have clocks of their own, also with the turn timer off,
+  because the whole table waits for them.
+- A challenge interrupts whoever is thinking. Their time starts over once it is settled. Each
+  card can be challenged once, so nobody can stretch a turn for long this way.
+- Steady plays for people who are gone, since it is honest and never challenges. In a rated
+  game two minutes away on one's own turn is a forfeit.
+
+### Accounts
+
+Accounts are optional and switched on through `ACCOUNTS_*` variables. The page learns of them
+from `/api/meta`. The game ID is `rage`, the pools are `rage:ffa` (rated) and `rage:casual`.
+Only matchmaking makes rated games, always with the default settings. Casual games with other
+settings are reported as the variant `custom`. A finished game against bots in the browser is
+sent to the player's history. The server replays it and refuses it if any move was illegal.
+
+[calibration.md](calibration.md) says how the bots got their ratings.
+
+### Deployment
+
+`docker/` builds two images. nginx serves the site and passes `/api/` to `backend:8080`. The
+server runs as 65534:65534 and keeps `game.db` in `/data`. It finds the address of a visitor in
+`X-Forwarded-For`, so it must sit behind a proxy that sets it.
+
+| Variable | Default in the image | |
+|---|---|---|
+| `RAGE_PORT` | `8080` | |
+| `RAGE_CORS_ORIGIN` | empty | Another origin allowed to call the API |
+| `STATE_DIR` | `/data` | Without it, games are lost on a restart. Accounts need it |
+| `ADMIN_ADDR` | `127.0.0.1:9090` | Used by `game-admin`. Empty turns it off |
+| `RUST_LOG` | `rage_server=info,tower_http=info` | |
+| `ACCOUNTS_INTERNAL_URL`, `ACCOUNTS_PUBLIC_URL`, `ACCOUNTS_GAME_ID`, `ACCOUNTS_CREDENTIAL_FILE` | unset | All are needed for accounts |
+
+`game-admin` in the server's image offers `quiesce [--ttl S]`, `release`, `status`,
+`drain on|off`, `check-compat [--state-dir DIR] [--json]` and
+`export-replays <dir> [--state-dir DIR]`. It exits with 0 for success, 1 for failure and 2 for
+wrong usage or when nothing listens at `ADMIN_ADDR`, which deploy scripts accept on a first
+deploy.
+
 ## Tests
 
+- `rage-server/tests/` plays over real sockets: whole games with eight people, simultaneous
+  passes and challenges, late ones, clocks, lost connections, restarts and secrecy.
 - `tests/referee.rs` is a second implementation of the rules that shares no code with the
   engine. It works on card text and rebuilds each trick by brute force. Random games for all
   16 settings and 2 to 8 players must agree with it after every move: legal plays, trump, winners, scores,

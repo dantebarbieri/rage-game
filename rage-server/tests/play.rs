@@ -2,7 +2,7 @@
 
 mod common;
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use common::*;
 use rage_core::game::{Phase, PlayerAction};
@@ -197,6 +197,7 @@ async fn a_finished_trick_stays_for_a_while_and_costs_nobody_time() {
         if trick_place(game(&g)).1 == 9 {
             return;
         }
+        g.step_start = Instant::now();
     }
 }
 

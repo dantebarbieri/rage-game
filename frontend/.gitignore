@@ -1,0 +1,7 @@
+pkg/
+node_modules/
+dist/
+dev-dist/
+shots/
+test-results/
+playwright-report/

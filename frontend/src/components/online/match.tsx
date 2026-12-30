@@ -166,7 +166,7 @@ export function FindMatch() {
               disabled={busy || !account || state.state !== 'none'}
               onClick={() =>
                 void send('queue', 'POST', {
-                  game: 'fivecrowns',
+                  game: 'rage',
                   variant: accounts.variant,
                   pool: kind === 'rated' ? accounts.rated_pool : accounts.casual_pool,
                   rated: kind === 'rated',

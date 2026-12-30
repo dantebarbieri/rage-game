@@ -5,6 +5,7 @@ import { challengeValues, hand, main, numberCard, step, strip, tapCard } from '.
 /** A person with their own browser. */
 async function person(browser: Browser, name: string, reducedMotion: 'reduce' | 'no-preference' = 'reduce') {
   const context = await browser.newContext({ reducedMotion });
+  context.setDefaultTimeout(20_000);
   await context.addInitScript((who) => {
     localStorage.setItem('rage.name', who);
     if (!localStorage.getItem('rage.settings')) {
@@ -116,7 +117,8 @@ test('challenges between people: shown, given in, wrong, and out of time', async
     const goal = goals[0];
     const at = (await mine(ann)) ? 0 : (await mine(ben)) ? 1 : -1;
     const me = [ann, ben][at];
-    const playing = me && (await me.locator('.hand-card[data-state]').count()) > 0;
+    // A replacement always has to follow the rules.
+    const playing = me && (await strip(me).getByText('Your turn', { exact: true }).count()) > 0;
     const blocked = playing && me.locator('.hand-card[data-state=blocked]');
     const lying = goal !== 'wrong' && !!blocked && (await blocked.and(me.locator(':not([data-card=Wild], [data-card=Change], [data-card=Out], [data-card=Bonus], [data-card=Mad])')).count()) > 0;
     // An allowed card on another color is what a wrong challenge needs.

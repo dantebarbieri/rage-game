@@ -301,6 +301,7 @@ export function Board({
   const [accusing, setAccusing] = useState<number | null>(null);
   const [looking, setLooking] = useState<number | null>(null);
   const [reason, setReason] = useState<{ text: string; n: number } | null>(null);
+  const safe = useRef<HTMLButtonElement>(null);
   const from = useRef<DOMRect | null>(null);
   const { news, spoken, dismiss } = useNews(view, settings.speed === 'instant');
 
@@ -638,7 +639,7 @@ export function Board({
               {answering ? timed && <p className="text-center text-sm">If time runs out, you show your hand.</p> : !size.tight && goal()}
               {view.hand && answering && (size.tight || size.side) ? (
                 <SmallHand hand={view.hand} />
-              ) : view.hand && view.hand.length > 0 && (
+              ) : view.hand && (
                 <Hand
                   hand={view.hand}
                   playable={legal}
@@ -656,7 +657,13 @@ export function Board({
       {naming && card && <Naming view={view} card={naming} onChoose={play} onClose={() => setNaming(null)} />}
 
       <Dialog open={breaking !== null} onOpenChange={(open) => !open && setBreaking(null)}>
-        <DialogContent>
+        <DialogContent
+          onOpenAutoFocus={(e) => {
+            // One Enter too many must not break a rule.
+            e.preventDefault();
+            safe.current?.focus();
+          }}
+        >
           <DialogHeader>
             <DialogTitle>This breaks the rules</DialogTitle>
             <DialogDescription className="text-base text-foreground">
@@ -668,7 +675,7 @@ export function Board({
             <Button size="lg" variant="outline" onClick={() => breaking && play(breaking)}>
               Play it anyway
             </Button>
-            <Button size="lg" onClick={() => setBreaking(null)}>
+            <Button size="lg" ref={safe} onClick={() => setBreaking(null)}>
               Pick another card
             </Button>
           </DialogFooter>
@@ -734,8 +741,11 @@ export function Board({
                 <DialogTitle>{possessive(view.player_names[looking])} hand</DialogTitle>
                 <DialogDescription className="text-base text-foreground">
                   {(() => {
-                    const play = trick.plays.find((p) => p.player === looking);
-                    const how = play?.answer === 'shown' && play.challenged_by === viewer ? verdict(view, play) : null;
+                    // The trick may be over by now, so look through the whole round.
+                    const play = [...view.tricks.flatMap((t) => t.plays), ...view.trick].findLast(
+                      (p) => p.player === looking && p.answer === 'shown' && p.challenged_by === viewer,
+                    );
+                    const how = play && verdict(view, play);
                     return how ? `${how.title}. ${how.text}` : 'Only you have seen this hand.';
                   })()}
                 </DialogDescription>

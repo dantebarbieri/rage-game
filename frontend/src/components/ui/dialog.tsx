@@ -40,10 +40,13 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
+  onOpenAutoFocus,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean;
 }) {
+  // Dialogs here open without a trigger, so Radix does not know where the focus belongs afterward.
+  const opener = React.useRef<Element | null>(null);
   return (
     <DialogPortal data-slot="dialog-portal">
       <DialogOverlay />
@@ -53,6 +56,14 @@ function DialogContent({
           'fixed top-[calc(50%+(var(--inset-top)-var(--inset-bottom))/2)] left-[50%] z-50 flex max-h-[calc(100dvh-var(--inset-top)-var(--inset-bottom)-1rem)] w-full max-w-[calc(100%-max(1rem,2*var(--inset-left),2*var(--inset-right)))] flex-col translate-x-[-50%] translate-y-[-50%] overflow-hidden rounded-lg border bg-background shadow-lg transition-none duration-200 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 sm:max-w-lg',
           className,
         )}
+        onOpenAutoFocus={(e) => {
+          opener.current = document.activeElement;
+          onOpenAutoFocus?.(e);
+        }}
+        onCloseAutoFocus={(e) => {
+          e.preventDefault();
+          if (opener.current instanceof HTMLElement && opener.current.isConnected) opener.current.focus();
+        }}
         {...props}
       >
         {/* Only this part scrolls, so the way out stays in reach. */}

@@ -69,7 +69,8 @@ test('two people play a whole game, and one drops out and returns', async ({ bro
   let dropped = false;
   while (!(await over(ann.page).isVisible())) {
     await round([ann.page, ben.page]);
-    if (!dropped && (await mine(ann.page)) && (await hand(ben.page).count()) === 6) {
+    // Ben's page may hear of his own card a little later than Ann's.
+    if (!dropped && (await mine(ann.page)) && !(await mine(ben.page)) && (await hand(ben.page).count()) === 6) {
       dropped = true;
       const before = await cards(ben.page);
       await ben.page.close();

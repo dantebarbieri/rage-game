@@ -12,7 +12,7 @@ its Clarifications say how open questions were settled.
   at a setting.
 - **Every action names its player**, because challenges come out of turn. Only
   `continue_to_next_round` belongs to nobody.
-- **Phases**: `bid`, `play`, `challenge_window`, `replace`, `round_over`, `game_over`. A
+- **Phases**: `bid`, `play`, `challenge_window`, `answer`, `replace`, `round_over`, `game_over`. A
   challenge is possible during `play` too. The window opens after the last card if anyone may
   still challenge, and closes when the last of them has passed. The engine has no clock.
   Whoever runs the game calls `timeout_action` for a player who takes too long.
@@ -44,11 +44,15 @@ of its color on the table, so two cards are never equal and a trick always has o
 ### Secrecy
 
 A view holds a player's own hand, everything face up, and cards others took back after being
-caught. Three things need care in Challenges:
+caught. Four things need care in Challenges:
 
 - `choices` marks a player's own illegal plays. Only they get the list.
-- On the table, `legal` is null for everyone but the player until a challenge settles it. It
-  is never filled in later in the game, even if a later card proves the lie.
+- On the table, `legal` is null for everyone but the player until the hand is shown. It is
+  never filled in later in the game, even if a later card proves the lie. After a give-in it
+  stays null for the card that was taken back, and only an open replay tells
+  (`illegal_returned`).
+- A hand that was shown is in `seen_hands` of the challenger's view and in no other. It is kept
+  apart from `known_cards`, which are public.
 - The challenge window opens for every suspicious play, legal or not, so it tells nothing.
 
 A test changes every hidden card and the verdict of every untested play, and requires each view
@@ -63,7 +67,7 @@ and each decision of every bot to stay the same.
 | Monk | Bids close to zero and ducks | Honest, never challenges |
 | Steady | Bids what its hand is worth and steers toward it | Honest, never challenges |
 | Fibber | Counter that lies when it pays | Liar. Only offered here |
-| Skeptic | Counter that trusts nobody | Honest, very suspicious. Only offered here |
+| Skeptic | Counter that trusts nobody | Honest, challenges early. Only offered here |
 | Spoiler | Counter that also plays against other bids | Honest, watches the leader |
 | Counter | Steady that remembers every card | Honest, challenges at good odds |
 | Mastermind | Plays the round out on many guesses at the hidden cards | Lies and challenges when it pays |
@@ -83,9 +87,15 @@ the same deals, with the shared core in every seat, and drops the weaker half of
 the way. It values its own points less the average of the others.
 
 **Reading a lie.** From the unseen cards a bot works out how likely an honest player would be
-out of the led color. Together with how often it expects lies, more so from someone who has
-been shown to lie, this gives the chance that a play is illegal. All of it is public
-information.
+out of the led color. Together with how often it expects lies, this gives the chance that a
+play is illegal. It counts lies that came out against the times a player followed, because lies
+tend to show later and honest plays leave no trace. Giving in counts as weaker evidence than a
+proven lie. All of it is public information.
+
+**Challenges and answers.** Mastermind learns how often each opponent challenges and lies less
+near those who do. Before it challenges, it also plays out what a new card in the trick would
+change. It weighs the points of an answer against 0.1 for each card it would reveal. An honest
+bot may also give in to swap its card, but that is almost never worth it.
 
 Floats use only plain arithmetic, so bots decide the same on a server and in any browser.
 
@@ -110,24 +120,73 @@ eight have one twice.
 
 **Challenges**, the same. The last two columns are per game with four players.
 
-| Bot | 2 players | 4 players | 8 players | Lies, caught | Challenges |
+| Bot | 2 players | 4 players | 8 players | Lies, caught | Challenges, right |
 |---|---|---|---|---|---|
-| Mastermind | 93.1 ± 1.4 | 63.2 ± 1.8 | 38.5 ± 1.3 | 1.30, 0.07 | 0.03 |
-| Fibber | 57.6 ± 2.6 | 31.3 ± 1.7 | 23.2 ± 1.1 | 1.46, 0.08 | 0.02 |
-| Monk | 44.6 ± 2.7 | 25.0 ± 1.7 | 8.6 ± 0.7 | 0 | 0 |
-| Steady | 52.7 ± 2.6 | 24.4 ± 1.6 | 10.3 ± 0.8 | 0 | 0 |
-| Counter | 52.6 ± 2.7 | 24.1 ± 1.6 | 11.0 ± 0.8 | 0 | 0.03 |
-| Spoiler | 51.0 ± 2.7 | 22.9 ± 1.6 | 10.6 ± 0.8 | 0 | 0.02 |
-| Skeptic | 53.2 ± 2.6 | 19.0 ± 1.5 | 3.9 ± 0.5 | 0 | 1.41 |
-| Hothead | 41.1 ± 2.7 | 14.9 ± 1.4 | 6.3 ± 0.6 | 0 | 0.17 |
-| Random | 4.6 ± 1.1 | 0.0 ± 0.0 | 0.0 ± 0.0 | 11.26, 1.08 | 9.57 |
+| Mastermind | 94.4 ± 1.2 | 69.5 ± 1.7 | 39.7 ± 1.3 | 3.80, 0.15 | 1.22, 0.98 |
+| Fibber | 56.9 ± 2.6 | 29.2 ± 1.7 | 18.6 ± 1.0 | 2.44, 0.14 | 0.27, 0.25 |
+| Skeptic | 53.7 ± 2.6 | 24.4 ± 1.6 | 13.5 ± 0.9 | 0 | 1.18, 0.85 |
+| Spoiler | 50.7 ± 2.7 | 21.7 ± 1.5 | 8.8 ± 0.8 | 0 | 0.39, 0.31 |
+| Counter | 53.7 ± 2.7 | 21.5 ± 1.5 | 8.8 ± 0.8 | 0 | 0.25, 0.23 |
+| Monk | 43.7 ± 2.7 | 20.3 ± 1.5 | 5.9 ± 0.6 | 0 | 0 |
+| Steady | 52.7 ± 2.6 | 19.7 ± 1.5 | 6.9 ± 0.7 | 0 | 0 |
+| Hothead | 40.2 ± 2.7 | 18.6 ± 1.5 | 10.3 ± 0.8 | 0 | 1.95, 1.27 |
+| Random | 4.4 ± 1.1 | 0.0 ± 0.0 | 0.0 ± 0.0 | 11.11, 3.47 | 9.54, 0.23 |
 
-**Lying pays.** A challenger risks 10 points, while the 10 points a liar loses help everyone at
-the table alike. With four players a challenge breaks even only if the play is a lie three times
-in four. A hand of ten is out of a given color about one time in four, so the first
-suspicious play of a stranger seldom looks that bad. Skeptic shows what challenging sooner
-costs. People who enjoy catching liars will change this balance, and the bots take note of
-proven lies.
+### Is every choice in Challenges a real one?
+
+Lying, challenging and answering should each depend on the situation. `arena balance` tests
+that. One strong bot plays the same deals with a fixed habit and by judging each case, with
+15,000 simulated cards a play. The table shows points a game against judging, with four
+players and 800 games per column. Opponents are the shipped bots without Random (mixed), or
+strong bots who lie whenever it helps (liars), never lie (honest), challenge at four in ten
+chances (watchful), never challenge (trusting), or judge as well (strong).
+
+| Habit | Mixed | Liars | Honest | Watchful | Trusting | Strong |
+|---|---|---|---|---|---|---|
+| Never lie | -13.6 ± 1.7 | -13.3 ± 2.0 | -12.5 ± 2.0 | +0.7 ± 0.5 | -17.1 ± 2.0 | -13.9 ± 2.1 |
+| Lie whenever it helps | -16.5 ± 2.0 | -44.6 ± 3.3 | -24.5 ± 2.5 | -53.8 ± 2.7 | +1.7 ± 2.0 | -28.6 ± 2.7 |
+| Never challenge | -0.2 ± 0.7 | -38.1 ± 2.7 | +0.6 ± 0.7 | 0.0 ± 0.7 | -5.4 ± 1.8 | -1.6 ± 1.6 |
+| Always challenge | -315 ± 3 | -216 ± 4 | -327 ± 3 | -265 ± 4 | -312 ± 3 | -307 ± 3 |
+| Lied: always give in | -0.4 ± 0.3 | -0.7 ± 0.7 | -0.6 ± 0.6 | -0.5 ± 0.5 | 0 | -1.4 ± 0.9 |
+| Lied: always show | 0 | 0 | 0 | 0 | 0 | 0 |
+| Honest: always give in | -2.9 ± 0.7 | -8.3 ± 2.0 | -3.1 ± 0.9 | -272 ± 4 | 0 | -5.0 ± 1.2 |
+| Honest: always show | 0.0 | 0 | 0 | +0.1 ± 0.1 | 0 | 0 |
+
+With 2, 3 and 6 players the pattern is the same.
+
+- **Lying is a real choice.** Never lying is right only near people who challenge a lot, and
+  lying whenever it helps only near people who never do. When it had an illegal card to play,
+  the judging bot lied 4% of the time where opponents challenge often and 43% where they
+  rarely do. It lied 39% when behind and 21% when leading.
+- **Challenging is a real choice, but a narrow one.** Never challenging costs a lot against
+  liars and trusting players and nothing at the mixed, honest and watchful tables. Most
+  suspicious plays are honest, so challenging everything is a disaster. The judging bot said
+  yes 6.3% of the times it was asked among liars and 0.1% among honest players, and mostly
+  with many cards left (8.0% with six or more, 0.1% with two or fewer).
+- **Answering is not.** Judging always showed the hand after a lie, and nearly always after an
+  honest play. For honest players that is fine.
+
+**Why a caught liar always shows.** Giving in costs 5 points more. What it hides is worth far
+less: `arena reveal` shows a hand to one opponent just after its player failed to follow. With
+four strong bots who do not lie or challenge, that cost the player 0.1 to 0.7 points and gained
+the opponent 0.2 to 0.5. So this comes from the points and not from the bot. Other costs of
+giving in, with everything else as it is:
+
+| Points for showing, giving in | Caught liars who showed | Always give in | Always show |
+|---|---|---|---|
+| **5, 10 (in use)** | 100% | -0.4 to -1.4 | 0 |
+| 5, 6 | 100% | -0.1 to +0.3, all within the error | 0 |
+| 5, 5 | 11%, when it made no difference | 0 | -0.1 to -1.0 |
+
+(The ranges leave out the trusting table, where nobody is ever caught.) With 6 the two answers
+are worth about the same, but the bot found no situation in which to prefer one. With 5 giving
+in is the habit instead. No whole number made this a real choice for bots, so the values stay.
+People may care more about a hidden hand than bots do. If nobody ever gives in, 6 is the first
+value to try.
+
+**Lying pays.** With four players Mastermind is caught in 4% of its lies and Fibber in 6%, and a
+strong bot that never lies gives up 12 to 17 points a game unless it is watched. The remedy is
+at the table: among players who challenge often, lying stops paying.
 
 **Other settings.** With Classic scoring, action cards at any time and a chosen trump, all
 together and with four players, Mastermind wins 57.5 ± 1.6 and Monk only 10.3 ± 1.0, because

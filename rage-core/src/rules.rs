@@ -137,7 +137,8 @@ pub const SETTINGS: [Setting; 4] = [
             SettingChoice {
                 id: "when_cannot_follow",
                 name: "When you cannot follow",
-                summary: "An action card needs the same excuse as any other card.",
+                summary: "Play one only if you have no card of the led color. A Wild called as \
+                          that color is always allowed.",
             },
             SettingChoice {
                 id: "any_time",

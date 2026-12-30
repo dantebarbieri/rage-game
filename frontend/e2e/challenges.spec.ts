@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { caughtCost } from '../src/lib/challenge-values';
 import { axe } from './axe';
-import { accusation, BOTS, CHALLENGES, cardInHand, challengeValues, LIARS, main, moment, numberCard, openSave, settings, strip, suspicion, tapCard, YOU } from './helpers';
+import { accusation, BOTS, CARELESS, CHALLENGES, cardInHand, challengeValues, LIARS, main, moment, numberCard, openSave, settings, strip, suspicion, tapCard, YOU } from './helpers';
 
 const values = challengeValues();
 const news = (page: Page) => page.locator('[data-part=news]');
@@ -50,7 +50,7 @@ for (const outcome of ['caught', 'wrong'] as const) {
 }
 
 test('a challenged bot gives in, and its hand stays hidden', async ({ page }) => {
-  await openSave(page, suspicion([YOU, ...LIARS], 'gave_in'));
+  await openSave(page, suspicion([YOU, ...CARELESS], 'gave_in'));
   const who = await challenge(page);
   await expect(news(page)).toContainText(`${who} gave in`);
   await expect(news(page)).not.toContainText(/rules|allowed|legal/);

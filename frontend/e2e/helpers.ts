@@ -164,10 +164,16 @@ export const LIARS: TestSeat[] = [
   { name: 'Zoe', strategy: 'Fibber' },
 ];
 
+/** Nobody has won or lost anything by a challenge in this round. */
+const untouched = (view: GameView) => view.challenge_points.every((p) => p === 0);
+
+/** They break rules and answer without a thought, so they do everything sooner or later. */
+export const CARELESS: TestSeat[] = ['Mia', 'Leo', 'Zoe'].map((name) => ({ name, strategy: 'Random' }));
+
 /** A moment in which seat 0 can challenge one card, and the bot who played it then answers as asked. */
 export const suspicion = (seats: TestSeat[], answer: 'caught' | 'wrong' | 'gave_in') =>
   moment(CHALLENGES, seats, (view, game) => {
-    if (view.phase !== 'play' || view.can_challenge.length !== 1 || view.round > 3) return false;
+    if (view.phase !== 'play' || view.can_challenge.length !== 1 || view.round > 3 || !untouched(view)) return false;
     const [target] = view.can_challenge;
     const twin = LocalGame.load(game.save());
     twin.act(JSON.stringify({ type: 'challenge', player: 0, target }));
@@ -183,7 +189,7 @@ export const accusation = (seats: TestSeat[], legal: boolean) =>
   moment(
     CHALLENGES,
     seats,
-    (view) => view.phase === 'answer' && view.current_player === 0 && view.trick.find((p) => p.player === 0)?.legal === legal,
+    (view) => view.phase === 'answer' && view.current_player === 0 && untouched(view) && view.trick.find((p) => p.player === 0)?.legal === legal,
     (view) => view.choices.find((c) => c.legal === legal && c.suspicious),
   );
 

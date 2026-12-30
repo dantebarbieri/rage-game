@@ -1,5 +1,5 @@
 // The moments worth looking at, reached with real games.
-import { accusation, BOTS, CHALLENGES, LIARS, main, moment, openSave, settings, suspicion, tapCard, YOU } from '../e2e/helpers.ts';
+import { accusation, BOTS, CHALLENGES, CARELESS, main, moment, openSave, settings, suspicion, tapCard, YOU } from '../e2e/helpers.ts';
 
 const table = (n) => [YOU, ...BOTS.slice(0, n - 1)];
 const turn = (v) => v.phase === 'play' && v.current_player === 0;
@@ -16,7 +16,7 @@ const once = (find) => {
   return () => (save ??= find());
 };
 const suspected = once(() => suspicion(table(4), 'wrong'));
-const gaveIn = once(() => suspicion([YOU, ...LIARS], 'gave_in'));
+const gaveIn = once(() => suspicion([YOU, ...CARELESS], 'gave_in'));
 const accused = once(() => accusation(table(4), false));
 const accused8 = once(() => accusation(table(8), true));
 const slow = { speed: 'slow', wait: true };

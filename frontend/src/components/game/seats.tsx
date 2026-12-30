@@ -228,7 +228,7 @@ export function Seats({
                   <button
                     type="button"
                     aria-label={`See ${possessive(name)} hand again`}
-                    className="absolute -top-2 -left-2 grid size-11 cursor-pointer place-items-start outline-none focus-visible:[&>span]:ring-3 focus-visible:[&>span]:ring-ring"
+                    className="absolute -top-2 left-0 grid size-11 cursor-pointer place-items-start outline-none focus-visible:[&>span]:ring-3 focus-visible:[&>span]:ring-ring"
                     onClick={(e) => {
                       e.stopPropagation();
                       onSee(player);

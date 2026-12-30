@@ -10,7 +10,8 @@
 //!
 //! Settings are `default`, or any of `challenges`, `classic`, `any_time` and
 //! `choose` joined by commas. A bot is a name, or `key=value,...` for a trial
-//! Mastermind. Seats are shuffled in every game. Intervals are 95%, from the
+//! Mastermind. The last columns count, for each game, illegal plays, those
+//! caught, challenges, those that were right, and innocent plays given up. Seats are shuffled in every game. Intervals are 95%, from the
 //! normal approximation over games.
 
 use std::collections::BTreeMap;
@@ -56,6 +57,7 @@ fn bot(name: &str) -> Box<dyn Strategy> {
             "width" => w.width = x as usize,
             "caution" => w.caution = x,
             "suspicion" => w.suspicion = x,
+            "insight" => w.insight = x,
             _ => panic!("no such weight: {key}"),
         }
     }
@@ -129,12 +131,14 @@ fn table(results: &[(Vec<String>, GameStats)]) {
             row.total.illegal_plays += s.illegal_plays;
             row.total.caught += s.caught;
             row.total.challenges += s.challenges;
+            row.total.upheld += s.upheld;
+            row.total.gave_in_innocent += s.gave_in_innocent;
         }
     }
     let mut rows: Vec<_> = rows.into_iter().collect();
     rows.sort_by(|a, b| mean_ci(&b.1.wins).0.total_cmp(&mean_ci(&a.1.wins).0));
     println!(
-        "{:<22} {:>6} {:>12} {:>14} {:>6} {:>6} {:>6} {:>5} {:>6} {:>6} {:>6} {:>6}",
+        "{:<22} {:>6} {:>12} {:>14} {:>6} {:>6} {:>6} {:>5} {:>6} {:>6} {:>6} {:>6} {:>6} {:>7}",
         "bot",
         "games",
         "win %",
@@ -146,7 +150,9 @@ fn table(results: &[(Vec<String>, GameStats)]) {
         "tricks",
         "lies",
         "caught",
-        "chall."
+        "chall.",
+        "right",
+        "gave in"
     );
     for (name, row) in rows {
         let (win, win_ci) = mean_ci(&row.wins);
@@ -154,7 +160,7 @@ fn table(results: &[(Vec<String>, GameStats)]) {
         let games = row.wins.len() as f64;
         let rounds = |n: u32| n as f64 / games / 10.0;
         println!(
-            "{name:<22} {games:>6} {win:>6.1} ±{win_ci:>4.1} {score:>8.1} ±{score_ci:>4.1} {:>6.1} {:>6.1} {:>6.1} {:>5.2} {:>6.2} {:>6.2} {:>6.2} {:>6.2}",
+            "{name:<22} {games:>6} {win:>6.1} ±{win_ci:>4.1} {score:>8.1} ±{score_ci:>4.1} {:>6.1} {:>6.1} {:>6.1} {:>5.2} {:>6.2} {:>6.2} {:>6.2} {:>6.2} {:>6.2} {:>7.2}",
             100.0 * rounds(row.total.exact),
             100.0 * rounds(row.total.over),
             100.0 * rounds(row.total.under),
@@ -163,6 +169,8 @@ fn table(results: &[(Vec<String>, GameStats)]) {
             10.0 * rounds(row.total.illegal_plays),
             10.0 * rounds(row.total.caught),
             10.0 * rounds(row.total.challenges),
+            10.0 * rounds(row.total.upheld),
+            10.0 * rounds(row.total.gave_in_innocent),
         );
     }
     println!();

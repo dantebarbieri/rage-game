@@ -1,7 +1,6 @@
 use rand::Rng;
 
-use super::common::{Reading, lie_chance, round_bid};
-use super::counter::break_even;
+use super::common::{Reading, break_even, lie_chance, round_bid};
 use super::simple::aim;
 use crate::card::Card;
 use crate::rules::PlayChoice;
@@ -71,6 +70,6 @@ impl Strategy for Spoiler {
         let target = view.totals[view.trick[place].player];
         let ahead = view.totals.iter().all(|&total| total <= target);
         let nerve = if ahead { 0.1 } else { 0.0 };
-        lie_chance(view, place, 0.15) > break_even(view.num_players) - nerve
+        lie_chance(view, place, 0.15) > break_even(view, 1.0, 0.0) - nerve
     }
 }

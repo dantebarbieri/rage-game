@@ -11,10 +11,12 @@ use crate::error::{GameError, Result};
 use crate::history::{
     GameHistory, PlayRecord, PlayerResult, ReturnedCard, RoundHistory, TrickRecord,
 };
-use crate::rules::{End, Name, PlayChoice, RuleOptions, Rules};
+use crate::rules::{Answer, End, Name, PlayChoice, RuleOptions, Rules};
 use crate::seed::GameSeed;
 use crate::strategies::Steady;
-use crate::strategy::{PublicPlay, PublicTrick, Reputation, Strategy, StrategyView};
+use crate::strategy::{
+    PendingChallenge, PublicPlay, PublicReturned, PublicTrick, Reputation, Strategy, StrategyView,
+};
 use crate::trick::TrickState;
 
 /// Revision of the engine's observable behavior. Bump it whenever an old action
@@ -40,11 +42,16 @@ pub enum PlayerAction {
         player: usize,
         target: usize,
     },
+    /// Answer a challenge: show the hand to the challenger, or give in.
+    Answer {
+        player: usize,
+        show: bool,
+    },
     /// Give up challenging anything in this trick.
     Pass {
         player: usize,
     },
-    /// Put a legal card in the place of the one that was caught.
+    /// Put a legal card in the place of the one that was taken back.
     Replace {
         player: usize,
         card: Card,
@@ -61,6 +68,7 @@ impl PlayerAction {
             PlayerAction::Bid { player, .. }
             | PlayerAction::Play { player, .. }
             | PlayerAction::Challenge { player, .. }
+            | PlayerAction::Answer { player, .. }
             | PlayerAction::Pass { player }
             | PlayerAction::Replace { player, .. } => Some(player),
             PlayerAction::ContinueToNextRound => None,
@@ -75,7 +83,9 @@ pub enum Phase {
     Play,
     /// Every card is down, and someone may still challenge.
     ChallengeWindow,
-    /// A caught player must put down a legal card.
+    /// A challenged player must show their hand or give in.
+    Answer,
+    /// A player who took a card back must put down a legal one.
     Replace,
     RoundOver,
     GameOver,
@@ -145,7 +155,10 @@ struct Round {
     tricks_won: Vec<usize>,
     bonus_won: Vec<usize>,
     mad_won: Vec<usize>,
-    penalties: Vec<i32>,
+    challenge_points: Vec<i32>,
+    /// By viewer and player: hands shown in a challenge, less the cards played
+    /// since.
+    seen: Vec<Vec<Option<Vec<Card>>>>,
     history: RoundHistory,
 }
 
@@ -229,6 +242,20 @@ impl Round {
         }
     }
 
+    /// The place of the card whose player has to answer a challenge.
+    fn asked(&self) -> Option<usize> {
+        let waits = |p: &PlayRecord| p.challenged_by.is_some() && p.answer.is_none();
+        self.trick.plays.iter().position(waits)
+    }
+
+    fn pending_challenge(&self) -> Option<PendingChallenge> {
+        let play = &self.trick.plays[self.asked()?];
+        Some(PendingChallenge {
+            challenger: play.challenged_by?,
+            target: play.player,
+        })
+    }
+
     fn replacing(&self) -> Option<usize> {
         self.trick.plays.iter().position(|p| p.card.is_none())
     }
@@ -258,7 +285,7 @@ pub struct GameSnapshot {
     pub tricks: Vec<TrickRecord>,
     pub bids: Vec<Option<usize>>,
     pub tricks_won: Vec<usize>,
-    pub penalties: Vec<i32>,
+    pub challenge_points: Vec<i32>,
     pub totals: Vec<i32>,
 }
 
@@ -277,7 +304,7 @@ pub struct GameView {
     pub viewer: Option<usize>,
     pub player_names: Vec<String>,
     pub phase: Phase,
-    /// Whose turn it is to bid, play or replace a card.
+    /// Whose turn it is to bid, play, answer a challenge or replace a card.
     pub current_player: Option<usize>,
     /// Everyone the game is waiting for: the current player, or in the
     /// challenge window everyone who may still challenge and has not passed.
@@ -293,8 +320,8 @@ pub struct GameView {
     /// Bonus Rage and Mad Rage cards in the tricks each player has won.
     pub bonus_won: Vec<usize>,
     pub mad_won: Vec<usize>,
-    /// Points each player has lost to challenges this round.
-    pub penalties: Vec<i32>,
+    /// Points each player has won or lost by challenges this round.
+    pub challenge_points: Vec<i32>,
     pub trump: Option<Color>,
     pub led: Option<Color>,
     pub leader: usize,
@@ -316,10 +343,14 @@ pub struct GameView {
     /// Cards back on top of the stock that everyone has seen, next first.
     pub stock_known: Vec<Card>,
     pub stock_count: usize,
-    /// Cards others were caught with and still hold.
+    /// Cards that were taken back after a challenge and are still held.
     pub known_cards: Vec<Vec<Card>>,
-    /// Running score. Challenge penalties count at once, the rest when the round
-    /// ends.
+    /// The challenge that waits for an answer.
+    pub challenge: Option<PendingChallenge>,
+    /// Hands shown to the viewer in a challenge, less the cards played since.
+    /// `None` for hands the viewer has not seen this round.
+    pub seen_hands: Vec<Option<Vec<Card>>>,
+    /// Running score. Challenges count at once, the rest when the round ends.
     pub totals: Vec<i32>,
     /// Results of every finished round, per player.
     pub results: Vec<Vec<PlayerResult>>,
@@ -419,7 +450,11 @@ impl Game {
     /// Whose turn it is, or `None` in the challenge window, between rounds and
     /// after the game.
     pub fn current_player(&self) -> Option<usize> {
-        matches!(self.phase, Phase::Bid | Phase::Play | Phase::Replace).then_some(self.current)
+        matches!(
+            self.phase,
+            Phase::Bid | Phase::Play | Phase::Answer | Phase::Replace
+        )
+        .then_some(self.current)
     }
 
     /// Everyone the game cannot go on without.
@@ -470,6 +505,10 @@ impl Game {
                 },
             ) if mine => {
                 self.play(player, card, named)?;
+            }
+            (Phase::Answer, PlayerAction::Answer { show, .. }) if mine => self.answer(show)?,
+            (Phase::Answer, _) if mine => {
+                return Err(GameError::WrongPhase("show your hand or give in"));
             }
             (
                 Phase::Replace,
@@ -564,6 +603,7 @@ impl Game {
             suspicious: choice.suspicious,
             legal: choice.legal,
             challenged_by: None,
+            answer: None,
             returned: None,
         });
         self.go_on();
@@ -578,25 +618,47 @@ impl Game {
                 _ => GameError::NothingToChallenge,
             });
         }
+        let play = self.round.trick.plays.iter_mut();
+        for play in play.filter(|p| p.player == target) {
+            play.challenged_by = Some(player);
+        }
+        self.go_on();
+        Ok(())
+    }
+
+    fn answer(&mut self, show: bool) -> Result<()> {
         let round = &mut self.round;
-        let place = round
-            .trick
-            .plays
-            .iter()
-            .position(|p| p.player == target)
-            .ok_or(GameError::NothingToChallenge)?;
+        let nothing = GameError::WrongPhase("nobody challenged a card");
+        let place = round.asked().ok_or(nothing.clone())?;
         let play = &mut round.trick.plays[place];
-        play.challenged_by = Some(player);
-        let loser = if play.legal { player } else { target };
-        round.penalties[loser] += Rules::CHALLENGE_PENALTY;
-        self.totals[loser] -= Rules::CHALLENGE_PENALTY;
-        if !play.legal
+        let (player, challenger) = (play.player, play.challenged_by.ok_or(nothing)?);
+        let answer = if show { Answer::Shown } else { Answer::GaveIn };
+        play.answer = Some(answer);
+        if show {
+            round.seen[challenger][player] = Some(round.hands[player].clone());
+        }
+        let outcome = self.rules.settle(answer, play.legal);
+        for (player, points) in [(player, outcome.player), (challenger, outcome.challenger)] {
+            round.challenge_points[player] += points;
+            self.totals[player] += points;
+        }
+        if outcome.taken_back
             && let Some(card) = play.card.take()
         {
-            let named = play.named.take();
-            play.returned = Some(ReturnedCard { card, named });
-            round.hands[target].push(card);
-            round.known[target].push(card);
+            play.returned = Some(ReturnedCard {
+                card,
+                named: play.named.take(),
+                legal: play.legal,
+            });
+            // Whatever comes here next has to be legal.
+            play.legal = true;
+            round.hands[player].push(card);
+            round.known[player].push(card);
+            for hands in &mut round.seen {
+                if let Some(hand) = &mut hands[player] {
+                    hand.push(card);
+                }
+            }
         }
         self.go_on();
         Ok(())
@@ -635,7 +697,15 @@ impl Game {
     }
 
     fn take_from_hand(&mut self, player: usize, card: Card) {
-        for cards in [&mut self.round.hands[player], &mut self.round.known[player]] {
+        let round = &mut self.round;
+        let seen = round
+            .seen
+            .iter_mut()
+            .filter_map(|hands| hands[player].as_mut());
+        for cards in [&mut round.hands[player], &mut round.known[player]]
+            .into_iter()
+            .chain(seen)
+        {
             if let Some(at) = cards.iter().position(|&c| c == card) {
                 cards.remove(at);
             }
@@ -647,7 +717,10 @@ impl Game {
         let players = self.num_players();
         let round = &mut self.round;
         round.work_out(&self.rules);
-        if let Some(place) = round.replacing() {
+        if let Some(place) = round.asked() {
+            self.phase = Phase::Answer;
+            self.current = round.trick.plays[place].player;
+        } else if let Some(place) = round.replacing() {
             self.phase = Phase::Replace;
             self.current = round.trick.plays[place].player;
         } else if round.trick.plays.len() < players {
@@ -690,7 +763,7 @@ impl Game {
                 round.bonus_won[player],
                 round.mad_won[player],
             );
-            let penalty = round.penalties[player];
+            let challenge_points = round.challenge_points[player];
             let points = self.rules.round_points(bid, tricks, bonus, mad);
             self.totals[player] += points;
             round.history.results.push(PlayerResult {
@@ -698,18 +771,12 @@ impl Game {
                 tricks,
                 bonus,
                 mad,
-                penalty,
-                points: points - penalty,
+                challenge_points,
+                points: points + challenge_points,
             });
         }
-        for (sum, new) in self.reputations.iter_mut().zip(reputations(
-            &round.history.tricks,
-            &[],
-            self.player_names.len(),
-        )) {
-            sum.suspicious_plays += new.suspicious_plays;
-            sum.proven_lies += new.proven_lies;
-        }
+        let new = reputations(&self.rules, &round.history.tricks, &[], round.hands.len());
+        add_reputations(&mut self.reputations, &new);
         round.history.totals = self.totals.clone();
         self.finished.push(round.history.clone());
         self.phase = if self.finished.len() == Rules::NUM_ROUNDS {
@@ -764,14 +831,12 @@ impl Game {
         let mut seen = self.reputations.clone();
         if self.rules.has_challenges() {
             let now = reputations(
+                &self.rules,
                 &round.history.tricks,
                 &round.trick.plays,
                 self.num_players(),
             );
-            for (sum, new) in seen.iter_mut().zip(now) {
-                sum.suspicious_plays += new.suspicious_plays;
-                sum.proven_lies += new.proven_lies;
-            }
+            add_reputations(&mut seen, &now);
         }
         let hand_sizes: Vec<usize> = round.hands.iter().map(Vec::len).collect();
         f(&StrategyView {
@@ -800,6 +865,8 @@ impl Game {
             stock_count: round.stock.cards.len(),
             hand_sizes: &hand_sizes,
             known_cards: &round.known,
+            seen_hands: &round.seen[player],
+            challenge: round.pending_challenge(),
             totals: &self.totals,
             reputations: &seen,
         })
@@ -851,6 +918,10 @@ impl Game {
                         named,
                     })
                 }
+                Phase::Answer if must_act => Some(PlayerAction::Answer {
+                    player,
+                    show: strategy.shows_hand(view, &mut rng),
+                }),
                 Phase::Replace if must_act => {
                     let PlayChoice { card, named, .. } = strategy.choose_play(view, &mut rng);
                     Some(PlayerAction::Replace {
@@ -865,13 +936,22 @@ impl Game {
     }
 
     /// A move for someone who ran out of time, or `None` if the game is not
-    /// waiting for them. They never challenge. Other moves are those of a plain bot.
+    /// waiting for them. They never challenge, and show their hand only if their
+    /// play was legal. Other moves are those of a plain bot.
     pub fn timeout_action(&self, player: usize) -> Result<Option<PlayerAction>> {
         if !self.waiting_for().contains(&player) {
             return Ok(None);
         }
         match self.phase {
             Phase::ChallengeWindow => Ok(Some(PlayerAction::Pass { player })),
+            Phase::Answer => {
+                let play = self
+                    .round
+                    .asked()
+                    .map(|place| &self.round.trick.plays[place]);
+                let show = play.is_some_and(|p| p.legal);
+                Ok(Some(PlayerAction::Answer { player, show }))
+            }
             _ => self.bot_action(player, &Steady),
         }
     }
@@ -930,7 +1010,7 @@ impl Game {
             tricks_won: round.tricks_won.clone(),
             bonus_won: round.bonus_won.clone(),
             mad_won: round.mad_won.clone(),
-            penalties: round.penalties.clone(),
+            challenge_points: round.challenge_points.clone(),
             trump: round.table.trump,
             led: round.table.led,
             leader: round.trick.leader,
@@ -944,6 +1024,11 @@ impl Game {
             stock_known: round.stock_known(),
             stock_count: round.stock.cards.len(),
             known_cards: round.known.clone(),
+            challenge: round.pending_challenge(),
+            seen_hands: match viewer.and_then(|v| round.seen.get(v)) {
+                Some(hands) => hands.clone(),
+                None => vec![None; self.num_players()],
+            },
             totals: self.totals.clone(),
             results: self.finished.iter().map(|r| r.results.clone()).collect(),
             winners: self.winners(),
@@ -951,7 +1036,7 @@ impl Game {
     }
 
     /// Change everything `viewer` cannot see: the hidden cards of the stock and
-    /// of the other hands, and whether untested plays were legal.
+    /// of the other hands, and whether plays were legal where no hand was shown.
     #[cfg(any(test, feature = "test-support"))]
     pub fn scramble_hidden(&mut self, viewer: Option<usize>, seed: u64) {
         use rand::SeedableRng;
@@ -960,8 +1045,11 @@ impl Game {
         let stock = &mut round.trick.stock_before;
         let hidden = stock.buried..stock.cards.len() - (round.deepest - stock.taken);
         let mut pool: Vec<Card> = stock.cards[hidden.clone()].to_vec();
+        let shown: Vec<bool> = (0..round.hands.len())
+            .map(|p| viewer.is_some_and(|v| v == p || round.seen[v][p].is_some()))
+            .collect();
         for (player, hand) in round.hands.iter_mut().enumerate() {
-            if viewer != Some(player) {
+            if !shown[player] {
                 let known = &round.known[player];
                 for card in known {
                     hand.remove(hand.iter().position(|c| c == card).unwrap());
@@ -988,8 +1076,13 @@ impl Game {
         assert!(pool.is_empty());
         let finished = round.history.tricks.iter_mut().flat_map(|t| &mut t.plays);
         for play in finished.chain(&mut round.trick.plays) {
-            if play.suspicious && play.challenged_by.is_none() && viewer != Some(play.player) {
-                play.legal = rng.random();
+            if !play.suspicious || viewer == Some(play.player) {
+                continue;
+            }
+            match (play.answer, &mut play.returned) {
+                (None, _) => play.legal = rng.random(),
+                (Some(Answer::GaveIn), Some(returned)) => returned.legal = rng.random(),
+                _ => {}
             }
         }
         round.work_out(&self.rules);
@@ -1025,7 +1118,7 @@ impl Game {
             tricks: round.history.tricks.clone(),
             bids: round.bids.clone(),
             tricks_won: round.tricks_won.clone(),
-            penalties: round.penalties.clone(),
+            challenge_points: round.challenge_points.clone(),
             totals: self.totals.clone(),
         }
     }
@@ -1083,12 +1176,17 @@ fn public_plays(plays: &[PlayRecord], viewer: Option<usize>) -> Vec<PublicPlay> 
             turned_up: play.turned_up.clone(),
             trump_after: play.trump_after,
             suspicious: play.suspicious,
-            legal: (!play.suspicious
-                || play.challenged_by.is_some()
-                || viewer == Some(play.player))
+            legal: (play.card.is_some()
+                && (!play.suspicious || play.answer.is_some() || viewer == Some(play.player)))
             .then_some(play.legal),
             challenged_by: play.challenged_by,
-            returned: play.returned,
+            answer: play.answer,
+            returned: play.returned.map(|returned| PublicReturned {
+                card: returned.card,
+                named: returned.named,
+                legal: (play.answer == Some(Answer::Shown) || viewer == Some(play.player))
+                    .then_some(returned.legal),
+            }),
         })
         .collect()
 }
@@ -1106,35 +1204,62 @@ fn public_tricks(tricks: &[TrickRecord], viewer: Option<usize>) -> Vec<PublicTri
         .collect()
 }
 
-/// What the table can tell from one round's face-up cards. Never looks at
-/// `legal`, which is hidden until a challenge.
-fn reputations(finished: &[TrickRecord], trick: &[PlayRecord], players: usize) -> Vec<Reputation> {
+/// What the table can tell from one round's face-up cards. Looks at `legal` only
+/// where a hand was shown.
+fn reputations(
+    rules: &Rules,
+    finished: &[TrickRecord],
+    trick: &[PlayRecord],
+    players: usize,
+) -> Vec<Reputation> {
     let mut seen = vec![Reputation::default(); players];
-    let mut claims: Vec<(usize, Color)> = Vec::new();
+    // Suspicious plays that nothing has settled, and whether the player gave in.
+    let mut claims: Vec<(usize, Color, bool)> = Vec::new();
     for plays in finished.iter().map(|t| &t.plays[..]).chain([trick]) {
         let mut led = None;
         for play in plays {
+            let named = play.named.map(|n| n.color);
+            let player = &mut seen[play.player];
             if let Some(color) = play.card.and_then(Card::color) {
-                let before = claims.len();
-                claims.retain(|&claim| claim != (play.player, color));
-                seen[play.player].proven_lies += (before - claims.len()) as u32;
+                claims.retain(|&(who, claimed, gave_in)| {
+                    let lied = (who, claimed) == (play.player, color);
+                    player.proven_lies += u32::from(lied);
+                    player.gave_in -= u32::from(lied && gave_in);
+                    !lied
+                });
             }
-            if play.suspicious {
-                seen[play.player].suspicious_plays += 1;
-                if play.returned.is_some() {
-                    seen[play.player].proven_lies += 1;
-                } else if play.challenged_by.is_none()
-                    && let Some(color) = led
-                {
-                    claims.push((play.player, color));
+            if let (true, Some(color)) = (play.suspicious, led) {
+                player.suspicious_plays += 1;
+                match play.answer {
+                    Some(Answer::Shown) if play.returned.is_some() => player.proven_lies += 1,
+                    Some(Answer::Shown) => player.proven_honest += 1,
+                    // The replacement often tells.
+                    Some(Answer::GaveIn) => match play.card {
+                        Some(card) if card.color() == led => player.proven_lies += 1,
+                        Some(card) if rules.leaves_color(card, named, led) => {
+                            player.proven_honest += 1;
+                        }
+                        _ => {
+                            player.gave_in += 1;
+                            claims.push((play.player, color, true));
+                        }
+                    },
+                    None => claims.push((play.player, color, false)),
                 }
             }
-            led = led.or(play
-                .card
-                .and_then(|c| c.color_in_play(play.named.map(|n| n.color))));
+            led = led.or(play.card.and_then(|c| c.color_in_play(named)));
         }
     }
     seen
+}
+
+fn add_reputations(sums: &mut [Reputation], new: &[Reputation]) {
+    for (sum, new) in sums.iter_mut().zip(new) {
+        sum.suspicious_plays += new.suspicious_plays;
+        sum.proven_lies += new.proven_lies;
+        sum.proven_honest += new.proven_honest;
+        sum.gave_in += new.gave_in;
+    }
 }
 
 fn deal(
@@ -1179,7 +1304,8 @@ fn deal(
         tricks_won: vec![0; players],
         bonus_won: vec![0; players],
         mad_won: vec![0; players],
-        penalties: vec![0; players],
+        challenge_points: vec![0; players],
+        seen: vec![vec![None; players]; players],
         history: RoundHistory {
             round: index,
             dealer,

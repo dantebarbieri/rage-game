@@ -31,6 +31,11 @@ struct Down {
     number: Option<i32>,
     lie: bool,
     doubtful: bool,
+    /// Whether everyone knows if this card is legal.
+    open: bool,
+    /// A card that was taken back, whether it was a lie, and whether the hand
+    /// was shown.
+    back: Option<(String, bool, bool)>,
 }
 
 struct Referee {
@@ -48,10 +53,14 @@ struct Referee {
     trick: Vec<Down>,
     leader: usize,
     gap: Option<usize>,
+    /// Who challenged, and the place of the card.
+    asked: Option<(usize, usize)>,
+    /// Who has seen whose hand. From then on they can follow every card of it.
+    seen: BTreeSet<(usize, usize)>,
     bids: Vec<Option<usize>>,
     won: Vec<usize>,
     side: Vec<i32>,
-    fines: Vec<i32>,
+    extra: Vec<i32>,
     passed: BTreeSet<usize>,
     totals: Vec<i32>,
     dealer: usize,
@@ -86,10 +95,12 @@ impl Referee {
             trick: Vec::new(),
             leader: 0,
             gap: None,
+            asked: None,
+            seen: BTreeSet::new(),
             bids: Vec::new(),
             won: Vec::new(),
             side: Vec::new(),
-            fines: Vec::new(),
+            extra: Vec::new(),
             passed: BTreeSet::new(),
             totals: vec![0; players],
             dealer: game.view(None).dealer,
@@ -120,10 +131,11 @@ impl Referee {
         self.leader = (self.dealer + 1) % players;
         self.trick.clear();
         self.gap = None;
+        self.seen.clear();
         self.bids = vec![None; players];
         self.won = vec![0; players];
         self.side = vec![0; players];
-        self.fines = vec![0; players];
+        self.extra = vec![0; players];
         self.passed.clear();
     }
 
@@ -246,13 +258,16 @@ impl Referee {
             Some(_) => Some(wilds.iter().copied().min().unwrap_or(0).min(0) - 1),
             None => printed(&way.0).map(|p| p.1),
         };
+        let doubtful = *astray && self.challenges && self.gap.is_none();
         let down = Down {
             player,
             card: way.0.clone(),
             color: way.1.clone().or(printed(&way.0).map(|p| p.0.into())),
             number,
             lie: !legal,
-            doubtful: *astray && self.challenges && self.gap.is_none(),
+            doubtful,
+            open: !doubtful,
+            back: self.gap.and_then(|place| self.trick[place].back.clone()),
         };
         let hand = &mut self.hands[player];
         hand.remove(hand.iter().position(|c| *c == way.0).unwrap());
@@ -264,7 +279,7 @@ impl Referee {
     }
 
     fn targets(&self, player: usize) -> Vec<usize> {
-        if self.passed.contains(&player) || self.gap.is_some() {
+        if self.passed.contains(&player) || self.gap.is_some() || self.asked.is_some() {
             return Vec::new();
         }
         let doubtful = self.trick.iter().filter(|d| d.doubtful);
@@ -276,28 +291,46 @@ impl Referee {
 
     fn challenge(&mut self, player: usize, target: usize) {
         let place = self.trick.iter().position(|d| d.player == target).unwrap();
+        self.trick[place].doubtful = false;
+        self.asked = Some((player, place));
+    }
+
+    /// Returns whether an innocent player gave in.
+    fn answer(&mut self, show: bool) -> bool {
+        let (challenger, place) = self.asked.take().unwrap();
         let down = &mut self.trick[place];
-        down.doubtful = false;
-        if down.lie {
-            self.fines[target] += 10;
-            self.totals[target] -= 10;
-            self.hands[target].push(std::mem::take(&mut down.card));
-            (down.color, down.number) = (None, None);
-            self.gap = Some(place);
+        let (target, lie) = (down.player, down.lie);
+        down.open = true;
+        if show {
+            self.seen.insert((challenger, target));
+        }
+        if show && !lie {
+            self.points(challenger, -5);
         } else {
-            self.fines[player] += 10;
-            self.totals[player] -= 10;
+            let card = std::mem::take(&mut down.card);
+            down.back = Some((card.clone(), lie, show));
+            (down.color, down.number) = (None, None);
+            self.hands[target].push(card);
+            self.gap = Some(place);
+            self.points(target, -10);
+            self.points(challenger, 5);
         }
         self.settle();
+        !show && !lie
+    }
+
+    fn points(&mut self, player: usize, points: i32) {
+        self.extra[player] += points;
+        self.totals[player] += points;
     }
 
     fn window(&self) -> bool {
-        self.trick.len() == self.players() && self.gap.is_none()
+        self.trick.len() == self.players() && self.gap.is_none() && self.asked.is_none()
     }
 
     fn waiting(&self) -> Vec<usize> {
         let players = self.players();
-        if let Some(place) = self.gap {
+        if let Some(place) = self.gap.or(self.asked.map(|a| a.1)) {
             return vec![self.trick[place].player];
         }
         if let Some(step) = (1..=players).find(|s| self.bids[(self.dealer + s) % players].is_none())
@@ -350,7 +383,7 @@ impl Referee {
         assert_eq!(view["led"], json!(outcome.led));
         assert_eq!(view["winning"], json!(outcome.winner));
         assert_eq!(view["tricks_won"], json!(self.won));
-        assert_eq!(view["penalties"], json!(self.fines));
+        assert_eq!(view["challenge_points"], json!(self.extra));
         assert_eq!(view["totals"], json!(self.totals));
         let trick: Vec<&str> = self.trick.iter().map(|d| d.card.as_str()).collect();
         let seen: Vec<&str> = view["trick"]
@@ -383,6 +416,19 @@ impl Referee {
                 "two equal cards: {numbers:?}"
             );
         }
+        assert!(
+            view["seen_hands"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(Value::is_null)
+        );
+        self.agree_on_verdicts(game, None);
+        let asked = self
+            .asked
+            .map(|(who, place)| json!({"challenger": who, "target": self.trick[place].player}));
+        assert_eq!(view["challenge"], json!(asked));
+        assert_eq!(view["phase"] == "answer", asked.is_some());
         // Every card is somewhere, once.
         let cards = game.snapshot();
         let mut all: Vec<Card> = cards.hands.iter().flatten().copied().collect();
@@ -407,8 +453,20 @@ impl Referee {
         for player in 0..self.players() {
             let mine = game.view(Some(player));
             assert_eq!(mine.can_challenge, self.targets(player));
-            let turn =
-                !self.window() && self.waiting() == [player] && self.bids[self.dealer].is_some();
+            for (other, shown) in mine.seen_hands.iter().enumerate() {
+                let text = |h: &Vec<Card>| h.iter().map(Card::to_string).collect::<Vec<_>>();
+                let mut shown = shown.as_ref().map(text);
+                let known = self.seen.contains(&(player, other));
+                let mut hand = known.then(|| self.hands[other].clone());
+                shown.iter_mut().for_each(|h| h.sort());
+                hand.iter_mut().for_each(|h| h.sort());
+                assert_eq!(shown, hand);
+            }
+            self.agree_on_verdicts(game, Some(player));
+            let turn = self.asked.is_none()
+                && !self.window()
+                && self.waiting() == [player]
+                && self.bids[self.dealer].is_some();
             let mut expected: BTreeSet<_> = BTreeSet::new();
             if turn {
                 for (way, legal, astray) in self.ways(player) {
@@ -431,6 +489,33 @@ impl Referee {
                 .collect();
             assert_eq!(offered.len(), mine.choices.len());
             assert_eq!(offered, expected);
+        }
+    }
+
+    /// What a viewer may know about each card of the trick.
+    fn agree_on_verdicts(&self, game: &Game, viewer: Option<usize>) {
+        let view = serde_json::to_value(game.view(viewer)).unwrap();
+        for (down, seen) in self.trick.iter().zip(view["trick"].as_array().unwrap()) {
+            let own = viewer == Some(down.player);
+            let known = !down.card.is_empty() && (down.open || own);
+            assert_eq!(seen["legal"], json!(known.then_some(!down.lie)), "{view}");
+            let back = down.back.as_ref().map(|(card, lie, shown)| {
+                assert_eq!(seen["answer"], if *shown { "shown" } else { "gave_in" });
+                (card.as_str(), (*shown || own).then_some(!lie))
+            });
+            let returned = &seen["returned"];
+            assert_eq!(returned["card"], json!(back.map(|b| b.0)));
+            assert_eq!(returned["legal"], json!(back.and_then(|b| b.1)));
+        }
+    }
+
+    /// While a challenge waits for an answer no card can be played.
+    fn refuse_everything(&self, game: &mut Game) {
+        let player = self.waiting()[0];
+        for (way, ..) in self.ways(player) {
+            for replace in [false, true] {
+                assert!(game.apply(action(player, &way, replace)).is_err());
+            }
         }
     }
 
@@ -488,6 +573,7 @@ fn action(player: usize, way: &Way, replace: bool) -> PlayerAction {
 #[test]
 fn random_games_agree_with_the_referee() {
     let (mut illegal, mut replaced_wilds, mut two_wilds, mut lost_trump) = (0, 0, 0, 0);
+    let mut innocent = 0;
     for (number, options) in RuleOptions::all().into_iter().enumerate() {
         for players in 2..=8 {
             for repeat in 0..3 {
@@ -527,6 +613,28 @@ fn random_games_agree_with_the_referee() {
                             let tricks = rng.random_range(0..=10 - referee.round);
                             game.apply(PlayerAction::Bid { player, tricks }).unwrap();
                             referee.bids[player] = Some(tricks);
+                        }
+                        Phase::Answer => {
+                            for other in 0..players {
+                                let pass = PlayerAction::Pass { player: other };
+                                let show = PlayerAction::Answer {
+                                    player: other,
+                                    show: true,
+                                };
+                                assert!(game.apply(pass).is_err());
+                                assert!(other == player || game.apply(show).is_err());
+                                for target in 0..players {
+                                    let more = PlayerAction::Challenge {
+                                        player: other,
+                                        target,
+                                    };
+                                    assert!(game.apply(more).is_err());
+                                }
+                            }
+                            referee.refuse_everything(&mut game);
+                            let show = rng.random();
+                            game.apply(PlayerAction::Answer { player, show }).unwrap();
+                            innocent += usize::from(referee.answer(show));
                         }
                         Phase::ChallengeWindow => {
                             game.apply(PlayerAction::Pass { player }).unwrap();
@@ -574,7 +682,8 @@ fn random_games_agree_with_the_referee() {
             }
         }
     }
-    let seen = (illegal, replaced_wilds, two_wilds, lost_trump);
+    let seen = (illegal, replaced_wilds, two_wilds, lost_trump, innocent);
     assert!(illegal > 1000 && replaced_wilds > 20, "{seen:?}");
+    assert!(innocent > 300, "{seen:?}");
     assert!(two_wilds > 50 && lost_trump > 1000, "{seen:?}");
 }

@@ -108,8 +108,8 @@ pub const SETTINGS: [Setting; 4] = [
             SettingChoice {
                 id: "challenges",
                 name: "Challenges",
-                summary: "Any card can be played, and others may challenge it. Whoever is wrong \
-                          loses 10 points.",
+                summary: "Any card can be played, and others may challenge it. A caught player \
+                          loses 10 points and the challenger gains 5. A wrong challenge costs 5.",
             },
         ],
     },
@@ -207,6 +207,26 @@ pub struct PlayChoice {
     pub suspicious: bool,
 }
 
+/// How a challenged player answered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Answer {
+    /// The challenger saw the hand, and the play was judged.
+    Shown,
+    /// The hand stayed hidden, and so did whether the play was legal.
+    GaveIn,
+}
+
+/// The outcome of a challenge.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Settlement {
+    /// Points for the challenged player and for the challenger.
+    pub player: i32,
+    pub challenger: i32,
+    /// The card goes back to the hand and a legal one takes its place.
+    pub taken_back: bool,
+}
+
 /// What the settings allow. The engine and the bots ask this and never look at
 /// the settings themselves.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -224,8 +244,6 @@ impl Rules {
     pub const MIN_PLAYERS: usize = 2;
     pub const MAX_PLAYERS: usize = 8;
     pub const NUM_ROUNDS: usize = 10;
-    /// Lost by a player who is caught, or by one who challenges a legal play.
-    pub const CHALLENGE_PENALTY: i32 = 10;
     /// Each Bonus Rage in a trick is worth this to its winner, and each Mad Rage
     /// costs as much.
     pub const ACTION_POINTS: i32 = 5;
@@ -328,7 +346,28 @@ impl Rules {
         choices
     }
 
-    /// Points for a finished round, before challenge penalties.
+    /// What the answer to a challenge leads to, when the play was legal or not.
+    pub fn settle(&self, answer: Answer, legal: bool) -> Settlement {
+        match (answer, legal) {
+            (Answer::Shown, true) => Settlement {
+                player: 0,
+                challenger: -5,
+                taken_back: false,
+            },
+            (Answer::Shown, false) => Settlement {
+                player: -10,
+                challenger: 5,
+                taken_back: true,
+            },
+            (Answer::GaveIn, _) => Settlement {
+                player: -10,
+                challenger: 5,
+                taken_back: true,
+            },
+        }
+    }
+
+    /// Points for a finished round, before those from challenges.
     pub fn round_points(&self, bid: usize, tricks: usize, bonus: usize, mad: usize) -> i32 {
         let exact = bid == tricks;
         let bid_points = match (self.options.scoring, exact) {
@@ -417,6 +456,18 @@ mod tests {
         assert_eq!(rules.round_points(2, 3, 0, 0), 3);
         assert_eq!(rules.round_points(1, 0, 0, 0), 0);
         assert_eq!(rules.round_points(1, 2, 1, 2), -3);
+    }
+
+    #[test]
+    fn challenges_are_settled_by_the_answer() {
+        let settle = |answer, legal| {
+            let outcome = Rules::default().settle(answer, legal);
+            (outcome.player, outcome.challenger, outcome.taken_back)
+        };
+        assert_eq!(settle(Answer::Shown, true), (0, -5, false));
+        assert_eq!(settle(Answer::Shown, false), (-10, 5, true));
+        assert_eq!(settle(Answer::GaveIn, true), (-10, 5, true));
+        assert_eq!(settle(Answer::GaveIn, false), (-10, 5, true));
     }
 
     #[test]

@@ -68,7 +68,9 @@ If both Wilds in a trick have the same color, A says the second is higher and F 
 
 ## Challenges
 
-The penalties are from R. It does not say what happens to the card, so the rest is ours.
+The points and the answer are the owner's rule, as played over the board. R differs: whoever
+is wrong loses 10, nobody gains, and the hand is not shown to one player. R does not say what
+happens to the card, so the rest is ours.
 
 - A player may play any card. The app tells them, and only them, when a play is illegal,
   and asks before making it.
@@ -76,12 +78,23 @@ The penalties are from R. It does not say what happens to the card, so the rest 
   Only suspicious plays can be challenged, by any other player, once each.
 - The chance lasts from the play until the trick is taken away. After the last card there
   is a pause until everyone who may still challenge has passed or run out of time.
-- **Caught:** the player loses 10 points at once, takes the card back and must put a legal
-  card in its place. Later cards stay. The trick is then worked out again from the cards
-  on the table in order, so what the returned card did to the trump is undone.
-- **Wrong:** the challenger loses 10 points at once and the card stays.
-- Legality is judged by the hand at the moment of the play. A challenge shows everyone the
-  verdict and nothing else about the hand.
+- **The answer.** The challenged player answers first, and everything else waits:
+  - **Show the hand.** The challenger, and nobody else, sees the player's whole hand. The
+    game then judges the play. If it was illegal the player is caught. If it was legal the
+    challenger was wrong.
+  - **Give in.** The hand stays hidden and the player counts as caught. An innocent player
+    may do this to hide their hand. The others see that the player gave in, not whether the
+    play was legal.
+- **Caught:** the player loses 10 points and the challenger gains 5, at once. The player
+  takes the card back and must put a legal card in its place. Later cards stay. The trick
+  is then worked out again from the cards on the table in order, so what the returned card
+  did to the trump is undone.
+- **Wrong:** the challenger loses 5 points at once and the card stays. The accused player's
+  score does not change.
+- Legality is judged by the hand at the moment of the play.
+- The challenger's view keeps showing the hand they saw for the rest of the round, less the
+  cards played since. The others learn only that it was shown, and the verdict.
+- A player who runs out of time shows the hand if the play was legal, and gives in if not.
 - A play nobody challenges stands.
 - A replacement card is always legal and cannot be challenged.
 
@@ -96,8 +109,9 @@ Where the text above leaves room, the engine does this.
 **Cards**
 
 - With an Out Rage the turned-up cards go under the stock, as in A, although the rest of the
-  card follows F. It never matters for play, because the stock cannot be used up in a round. At least 32 cards are left after the deal, at most 16 of them action cards, and a
-  round needs at most five number cards.
+  card follows F. It never matters for play, because the stock cannot be used up in a round.
+  At least 32 cards are left after the deal, at most 16 of them action cards, and a round
+  needs at most five number cards.
 - High and Low are worked out for each color apart, because numbers are only compared within
   a color. Two Wilds in different colors can both be 16.
 - An action card other than a Wild has no color. It never follows, never wins against a
@@ -116,15 +130,18 @@ Where the text above leaves room, the engine does this.
 
 - A play that the settings always allow is not suspicious. With *Any time* that is every
   action card.
-- Once a play has been challenged, everybody knows the verdict, so nobody can challenge it
-  again. "Once each" is read as once for each play.
+- The answer settles a play, so nobody can challenge it again. "Once each" is read as once for
+  each play.
 - Passing covers the whole trick. Someone who passes can no longer challenge in it, even if a
   caught card is replaced afterward. Nobody has to pass before the last card is down.
-- While a caught player picks another card, nobody can challenge. After that everyone who has
+- While a player answers or picks another card, nobody can challenge. After that everyone who has
   not passed can go on.
+- Someone who gave in with a legal card may put the same card back. What they put down can
+  tell the others whether the first card was legal. That is part of the game.
+- A hand is shown as it is when the player answers. The card on the table is not part of it.
 - A card that is taken back was seen by all, so the app shows that its player still holds it.
-- An illegal play that nobody challenged is never revealed during the game. The replay of a
-  finished game shows it.
+- An illegal play that nobody challenged is never revealed during the game, and neither is the
+  truth about a play someone gave in on. The replay of a finished game shows both.
 - A choice that no hand could make legal is refused, not open to challenge: naming the present
   trump with a Change Rage, or a color for a card that takes none.
 - **Working the trick out again.** The trump and the stock go back to how they were before the

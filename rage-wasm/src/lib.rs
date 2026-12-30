@@ -224,6 +224,9 @@ struct Frame {
     /// Players whose card in this trick is illegal, as far as the viewer knows.
     /// Everyone's when there is no viewer.
     illegal: Vec<usize>,
+    /// The same for cards that a challenge took back in this trick. This is the
+    /// only place that tells whether someone who gave in had lied.
+    illegal_returned: Vec<usize>,
     /// The move that comes next.
     next: Option<PlayerAction>,
 }
@@ -304,6 +307,12 @@ impl Replay {
                 .trick
                 .iter()
                 .filter(|play| !play.legal && shown(play.player))
+                .map(|play| play.player)
+                .collect(),
+            illegal_returned: table
+                .trick
+                .iter()
+                .filter(|play| play.returned.is_some_and(|r| !r.legal) && shown(play.player))
                 .map(|play| play.player)
                 .collect(),
             next: self.save.actions.get(index).copied(),
@@ -430,6 +439,8 @@ mod tests {
             } else if !mine {
                 assert!(game.bot_act().unwrap_or(false), "{view}");
                 continue;
+            } else if view["phase"] == "answer" {
+                json!({"type": "answer", "player": 0, "show": view["round"] == 0})
             } else if view["phase"] == "bid" {
                 json!({"type": "bid", "player": 0, "tricks": 1})
             } else {
@@ -468,16 +479,17 @@ mod tests {
         let end = read(replay.frame(last, None));
         assert_eq!(end["view"], read(game.view(None)));
         assert_eq!(end["next"], Value::Null);
-        let mut lies = 0;
+        let (mut lies, mut returned) = (0, 0);
         for index in (0..last).rev().step_by(3) {
             let open = read(replay.frame(index, None));
             assert_eq!(open["hands"].as_array().unwrap().len(), 3);
             lies += open["illegal"].as_array().unwrap().len();
+            returned += open["illegal_returned"].as_array().unwrap().len();
             let own = read(replay.frame(index, Some(1)));
             assert_eq!(own["hands"].as_array().unwrap().len(), 1);
             assert_eq!(own["hands"][0]["cards"], own["view"]["hand"]);
         }
-        assert!(lies > 0);
+        assert!(lies > 0 && returned > 0);
     }
 
     #[test]

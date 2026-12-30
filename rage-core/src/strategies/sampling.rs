@@ -87,12 +87,12 @@ impl Dealer {
         let mut seen = reading.seen;
         let mut fixed = [0; MAX_PLAYERS];
         let mut expected = [0.0; MAX_PLAYERS];
-        for (player, known) in view.known_cards.iter().enumerate() {
+        for (player, fixed) in fixed.iter_mut().enumerate().take(view.num_players) {
             if player != view.player {
-                for &card in known {
+                for &card in view.cards_of(player) {
                     let before = seen;
                     insert(&mut seen, card);
-                    fixed[player] |= seen & !before;
+                    *fixed |= seen & !before;
                 }
             }
         }

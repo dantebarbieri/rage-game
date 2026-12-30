@@ -11,7 +11,7 @@ export interface QuizTrick {
   trump: Color | null;
   led: Color;
   cards: { card: CardCode; named?: Named }[];
-  /** Its place among the cards. The tests ask the engine whether that is so. */
+  /** Its place among the cards. */
   winner: number;
   why: string;
   bonus?: number;

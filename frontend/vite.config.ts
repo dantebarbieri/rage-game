@@ -7,7 +7,7 @@ import path from 'path';
 // Set both to run a second copy next to another one.
 const port = Number(process.env.WEB_PORT ?? 5185);
 const api = Number(process.env.API_PORT ?? 3103);
-// The online server: `cargo run -p rage-server -- --port 3103`.
+// The online server: `RAGE_PORT=3103 cargo run -p rage-server`.
 const proxy = { '/api': { target: `http://127.0.0.1:${api}`, ws: true, xfwd: true } };
 
 export default defineConfig({

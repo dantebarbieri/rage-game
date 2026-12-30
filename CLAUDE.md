@@ -26,6 +26,7 @@ wasm-pack build rage-wasm --target web
 bash scripts/check-american-spelling.sh      # sees tracked files only: `git add` new ones first
 cargo run --release -p rage-core --example arena -- field default 4 3000
 cargo run --release -p rage-core --example arena -- pair challenges 4 3000 Mastermind Counter
+cargo run --release -p rage-core --example arena -- balance challenges 4 800 5,10,5,5
 ```
 
 ## Rules of the code
@@ -33,6 +34,7 @@ cargo run --release -p rage-core --example arena -- pair challenges 4 3000 Maste
 - **Game logic lives in `rage-core`.** Pages and servers ask it for legal cards, Wild
   numbers and scores, and never work them out.
 - **Never look at a setting outside `Rules`.** Ask `Rules` what it allows.
+- **Challenge points live in `CHALLENGE_VALUES`.** Read them from `Rules`, never write a number.
 - **Hidden things stay hidden.** That means cards, and whether an untested play was legal. A
   view holds only what its viewer may know. Bots get the same facts as people. The tests
   change everything hidden and compare; keep them passing. Do not log cards.

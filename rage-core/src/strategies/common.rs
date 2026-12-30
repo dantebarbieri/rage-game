@@ -5,8 +5,8 @@
 //! the server and the browser.
 
 use crate::card::{ActionCard, Card, Color, Kind, NUM_COLORS, NUM_NUMBER_CARDS};
-use crate::rules::{End, Name, PlayChoice, Rules};
-use crate::strategy::{Reputation, StrategyView, Void};
+use crate::rules::{Answer, End, Name, PlayChoice, Rules};
+use crate::strategy::{PublicPlay, Reputation, StrategyView, Void};
 use crate::trick::TrickState;
 
 /// A set of cards, one bit for each of the 112 in the pack. Bits 0 to 95 are the
@@ -444,11 +444,26 @@ fn doubt(void: f32, lies: f32) -> f32 {
     lied / (void + lied).max(1e-6)
 }
 
-/// How often to expect a lie from someone with this record. A suspicious play that
-/// nobody tested says nothing in their favor.
+/// How often to expect a lie from someone with this record when they could
+/// follow. Giving in says something against them without proving it.
 fn dishonesty(seen: Reputation, stranger: f32) -> f32 {
-    let proven = seen.proven_lies as f32;
-    (proven + 3.0 * stranger) / (proven + 3.0)
+    let lies = seen.proven_lies as f32 + 0.6 * seen.gave_in as f32;
+    (lies + TRUST * stranger) / (lies + seen.followed as f32 + TRUST)
+}
+
+/// How many plays it takes to know a player better than the table.
+const TRUST: f32 = 8.0;
+
+/// The chance of a lie at which a challenge breaks even, when each point of
+/// `rivalry` counts what an average opponent loses. `insight` is what seeing the
+/// hand is worth.
+pub fn break_even(view: &StrategyView, rivalry: f32, insight: f32) -> f32 {
+    let others = rivalry / (view.num_players - 1) as f32;
+    let right = view.rules.settle(Answer::Shown, false);
+    let wrong = view.rules.settle(Answer::Shown, true);
+    let gain = right.challenger as f32 - others * right.player as f32 + insight;
+    let loss = others * wrong.player as f32 - wrong.challenger as f32 - insight;
+    loss.max(0.0) / (gain + loss.max(0.0))
 }
 
 /// How likely the suspicious play in this place is to be illegal, going by the
@@ -457,9 +472,12 @@ fn dishonesty(seen: Reputation, stranger: f32) -> f32 {
 pub fn lie_chance(view: &StrategyView, place: usize, lies: f32) -> f32 {
     let play = &view.trick[place];
     let Some(led) = view.led else { return 0.0 };
-    let holds_led = |cards: &[Card]| cards.iter().any(|c| c.color() == Some(led));
-    if holds_led(&view.known_cards[play.player]) {
+    let held = view.cards_of(play.player);
+    if held.iter().any(|c| c.color() == Some(led)) {
         return 1.0;
+    }
+    if view.seen_hands[play.player].is_some() {
+        return 0.0;
     }
     // This very play is a claim as well, so look only at what came before.
     let before = StrategyView {
@@ -481,9 +499,11 @@ pub fn lie_chance(view: &StrategyView, place: usize, lies: f32) -> f32 {
 /// How likely an illegal play by this player would look to everyone else.
 pub fn looks_like_a_lie(view: &StrategyView, reading: &Reading, lies: f32) -> f32 {
     let Some(led) = view.led else { return 0.0 };
-    if view.known_cards[view.player]
-        .iter()
-        .any(|c| c.color() == Some(led))
+    let shown = |p: &PublicPlay| p.player == view.player && p.answer == Some(Answer::Shown);
+    if view.tricks.iter().flat_map(|t| &t.plays).any(shown)
+        || view.known_cards[view.player]
+            .iter()
+            .any(|c| c.color() == Some(led))
     {
         return 1.0;
     }

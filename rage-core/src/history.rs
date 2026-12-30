@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::card::{Card, Color};
 use crate::game::PlayerAction;
-use crate::rules::RuleOptions;
+use crate::rules::{Answer, RuleOptions};
 use crate::seed::GameSeed;
 use crate::trick::Named;
 
@@ -62,9 +62,12 @@ pub struct PlayRecord {
     pub trump_after: Option<Color>,
     /// Open to a challenge when it was played.
     pub suspicious: bool,
+    /// Of the card that is here now. A replacement is always legal.
     pub legal: bool,
     pub challenged_by: Option<usize>,
-    /// The illegal card that was here before.
+    /// `None` until the challenged player answers.
+    pub answer: Option<Answer>,
+    /// The card that was here before a challenge took it back.
     pub returned: Option<ReturnedCard>,
 }
 
@@ -72,6 +75,8 @@ pub struct PlayRecord {
 pub struct ReturnedCard {
     pub card: Card,
     pub named: Option<Named>,
+    /// False unless its player gave in with a legal card.
+    pub legal: bool,
 }
 
 /// How a round ended for one player.
@@ -81,8 +86,8 @@ pub struct PlayerResult {
     pub tricks: usize,
     pub bonus: usize,
     pub mad: usize,
-    /// Points lost to challenges.
-    pub penalty: i32,
-    /// Everything together, penalties included.
+    /// Points won or lost by challenges.
+    pub challenge_points: i32,
+    /// Everything together, challenges included.
     pub points: i32,
 }

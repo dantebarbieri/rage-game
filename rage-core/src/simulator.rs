@@ -35,8 +35,13 @@ pub struct SeatStats {
     pub over: u32,
     pub under: u32,
     pub illegal_plays: u32,
+    /// Illegal plays that a challenge took back.
     pub caught: u32,
     pub challenges: u32,
+    /// Challenges that earned points.
+    pub upheld: u32,
+    /// Times this seat gave in although its play was legal.
+    pub gave_in_innocent: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -63,11 +68,14 @@ impl GameStats {
                 seat.under += u32::from(result.tricks < result.bid);
             }
             for play in round.tricks.iter().flat_map(|t| &t.plays) {
-                let caught = play.returned.is_some();
+                let caught = play.returned.is_some_and(|r| !r.legal);
+                let innocent = play.returned.is_some_and(|r| r.legal);
                 seats[play.player].illegal_plays += u32::from(caught || !play.legal);
                 seats[play.player].caught += u32::from(caught);
+                seats[play.player].gave_in_innocent += u32::from(innocent);
                 if let Some(challenger) = play.challenged_by {
                     seats[challenger].challenges += 1;
+                    seats[challenger].upheld += u32::from(caught || innocent);
                 }
             }
         }
@@ -179,6 +187,8 @@ struct SeatTally {
     illegal_plays: u64,
     caught: u64,
     challenges: u64,
+    upheld: u64,
+    gave_in_innocent: u64,
 }
 
 /// Results of a batch so far. Every estimate treats one game as one
@@ -208,6 +218,8 @@ pub struct SeatSummary {
     pub illegal_plays: f64,
     pub caught: f64,
     pub challenges: f64,
+    pub upheld: f64,
+    pub gave_in_innocent: f64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -245,6 +257,8 @@ impl Tally {
             tally.illegal_plays += u64::from(seat.illegal_plays);
             tally.caught += u64::from(seat.caught);
             tally.challenges += u64::from(seat.challenges);
+            tally.upheld += u64::from(seat.upheld);
+            tally.gave_in_innocent += u64::from(seat.gave_in_innocent);
         }
         self.points
             .add(game.seats.iter().map(|s| i64::from(s.score)).sum());
@@ -265,6 +279,8 @@ impl Tally {
             mine.illegal_plays += theirs.illegal_plays;
             mine.caught += theirs.caught;
             mine.challenges += theirs.challenges;
+            mine.upheld += theirs.upheld;
+            mine.gave_in_innocent += theirs.gave_in_innocent;
         }
         self.points.merge(&other.points);
     }
@@ -290,6 +306,8 @@ impl Tally {
                     illegal_plays: s.illegal_plays as f64 / games,
                     caught: s.caught as f64 / games,
                     challenges: s.challenges as f64 / games,
+                    upheld: s.upheld as f64 / games,
+                    gave_in_innocent: s.gave_in_innocent as f64 / games,
                 })
                 .collect(),
             points_per_round: self

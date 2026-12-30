@@ -1,18 +1,12 @@
 use rand::Rng;
 
-use super::common::{Reading, lie_chance, round_bid};
+use super::common::{Reading, break_even, lie_chance, round_bid};
 use super::simple::aim;
 use crate::rules::PlayChoice;
 use crate::strategy::{Complexity, Strategy, StrategyDescription, StrategyView};
 
 /// Steady with a perfect memory for cards.
 pub struct Counter;
-
-/// The chance of a lie at which challenging breaks even. Everyone gains a little
-/// when one of several opponents loses 10 points, but the challenger risks 10.
-pub(super) fn break_even(players: usize) -> f32 {
-    (players - 1) as f32 / players as f32
-}
 
 impl Strategy for Counter {
     fn name(&self) -> &'static str {
@@ -55,6 +49,6 @@ impl Strategy for Counter {
     }
 
     fn choose_challenge(&self, view: &StrategyView, place: usize, _rng: &mut dyn Rng) -> bool {
-        lie_chance(view, place, 0.15) > break_even(view.num_players)
+        lie_chance(view, place, 0.15) > break_even(view, 1.0, 0.0)
     }
 }

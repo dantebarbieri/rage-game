@@ -2,7 +2,7 @@
 
 use rage_core::card::Card;
 use rage_core::game::{ENGINE_REV, Game, GameView, PlayerAction};
-use rage_core::rules::{RuleOptions, Rules, SETTINGS, Setting};
+use rage_core::rules::{ChallengeValues, RuleOptions, Rules, SETTINGS, Setting};
 use rage_core::save::{SavedGame, Seat};
 use rage_core::seed::GameSeed;
 use rage_core::simulator::{Simulator, SimulatorConfig, Tally};
@@ -52,6 +52,8 @@ struct RuleInfo {
     /// Complete, with the defaults filled in.
     rules: RuleOptions,
     may_be_rated: bool,
+    /// Points a challenge moves. Not a setting.
+    challenge_values: ChallengeValues,
     strategies: Vec<Bot>,
 }
 
@@ -84,6 +86,7 @@ pub fn rule_info(rules: &str) -> Js<String> {
     json(&RuleInfo {
         rules,
         may_be_rated: rules.may_be_rated(),
+        challenge_values: Rules::from(rules).challenge_values(),
         strategies: strategies_for(&rules)
             .iter()
             .map(|s| Bot {
@@ -224,6 +227,9 @@ struct Frame {
     /// Players whose card in this trick is illegal, as far as the viewer knows.
     /// Everyone's when there is no viewer.
     illegal: Vec<usize>,
+    /// The same for cards that a challenge took back in this trick. This is the
+    /// only place that tells whether someone who gave in had lied.
+    illegal_returned: Vec<usize>,
     /// The move that comes next.
     next: Option<PlayerAction>,
 }
@@ -304,6 +310,12 @@ impl Replay {
                 .trick
                 .iter()
                 .filter(|play| !play.legal && shown(play.player))
+                .map(|play| play.player)
+                .collect(),
+            illegal_returned: table
+                .trick
+                .iter()
+                .filter(|play| play.returned.is_some_and(|r| !r.legal) && shown(play.player))
                 .map(|play| play.player)
                 .collect(),
             next: self.save.actions.get(index).copied(),
@@ -430,6 +442,8 @@ mod tests {
             } else if !mine {
                 assert!(game.bot_act().unwrap_or(false), "{view}");
                 continue;
+            } else if view["phase"] == "answer" {
+                json!({"type": "answer", "player": 0, "show": view["round"] == 0})
             } else if view["phase"] == "bid" {
                 json!({"type": "bid", "player": 0, "tricks": 1})
             } else {
@@ -468,16 +482,17 @@ mod tests {
         let end = read(replay.frame(last, None));
         assert_eq!(end["view"], read(game.view(None)));
         assert_eq!(end["next"], Value::Null);
-        let mut lies = 0;
+        let (mut lies, mut returned) = (0, 0);
         for index in (0..last).rev().step_by(3) {
             let open = read(replay.frame(index, None));
             assert_eq!(open["hands"].as_array().unwrap().len(), 3);
             lies += open["illegal"].as_array().unwrap().len();
+            returned += open["illegal_returned"].as_array().unwrap().len();
             let own = read(replay.frame(index, Some(1)));
             assert_eq!(own["hands"].as_array().unwrap().len(), 1);
             assert_eq!(own["hands"][0]["cards"], own["view"]["hand"]);
         }
-        assert!(lies > 0);
+        assert!(lies > 0 && returned > 0);
     }
 
     #[test]
@@ -491,6 +506,8 @@ mod tests {
         assert!(!plain["strategies"].to_string().contains("Fibber"));
         let open = read(rule_info(r#"{"ruleset":"challenges"}"#));
         assert_eq!(open["may_be_rated"], false);
+        let values = json!({"shown": 5, "gave_in": 10, "right": 5, "wrong": 5});
+        assert_eq!(open["challenge_values"], values);
         assert!(open["strategies"].to_string().contains("Fibber"));
     }
 

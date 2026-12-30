@@ -108,8 +108,8 @@ pub const SETTINGS: [Setting; 4] = [
             SettingChoice {
                 id: "challenges",
                 name: "Challenges",
-                summary: "Any card can be played, and others may challenge it. Whoever is wrong \
-                          loses 10 points.",
+                summary: "Any card can be played, and others may challenge it. Being caught or \
+                          challenging wrongly costs points.",
             },
         ],
     },
@@ -137,7 +137,8 @@ pub const SETTINGS: [Setting; 4] = [
             SettingChoice {
                 id: "when_cannot_follow",
                 name: "When you cannot follow",
-                summary: "An action card needs the same excuse as any other card.",
+                summary: "Play one only if you have no card of the led color. A Wild called as \
+                          that color is always allowed.",
             },
             SettingChoice {
                 id: "any_time",
@@ -207,16 +208,66 @@ pub struct PlayChoice {
     pub suspicious: bool,
 }
 
+/// How a challenged player answered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Answer {
+    /// The challenger saw the hand, and the play was judged.
+    Shown,
+    /// The hand stayed hidden, and so did whether the play was legal.
+    GaveIn,
+}
+
+/// Points a challenge moves. These are part of the rules, not a setting.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChallengeValues {
+    /// Lost by a player whose shown hand proves the play illegal.
+    pub shown: i32,
+    /// Lost by a player who gives in.
+    pub gave_in: i32,
+    /// Won by a challenger who was right, or whose target gave in.
+    pub right: i32,
+    /// Lost by a challenger who was wrong.
+    pub wrong: i32,
+}
+
+pub const CHALLENGE_VALUES: ChallengeValues = ChallengeValues {
+    shown: 5,
+    gave_in: 10,
+    right: 5,
+    wrong: 5,
+};
+
+impl Default for ChallengeValues {
+    fn default() -> Self {
+        CHALLENGE_VALUES
+    }
+}
+
+/// The outcome of a challenge.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Settlement {
+    /// Points for the challenged player and for the challenger.
+    pub player: i32,
+    pub challenger: i32,
+    /// The card goes back to the hand and a legal one takes its place.
+    pub taken_back: bool,
+}
+
 /// What the settings allow. The engine and the bots ask this and never look at
 /// the settings themselves.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Rules {
     options: RuleOptions,
+    challenge_values: ChallengeValues,
 }
 
 impl From<RuleOptions> for Rules {
     fn from(options: RuleOptions) -> Self {
-        Rules { options }
+        Rules {
+            options,
+            ..Rules::default()
+        }
     }
 }
 
@@ -224,8 +275,6 @@ impl Rules {
     pub const MIN_PLAYERS: usize = 2;
     pub const MAX_PLAYERS: usize = 8;
     pub const NUM_ROUNDS: usize = 10;
-    /// Lost by a player who is caught, or by one who challenges a legal play.
-    pub const CHALLENGE_PENALTY: i32 = 10;
     /// Each Bonus Rage in a trick is worth this to its winner, and each Mad Rage
     /// costs as much.
     pub const ACTION_POINTS: i32 = 5;
@@ -237,6 +286,19 @@ impl Rules {
     /// Cards dealt to each player. `round` counts from 0.
     pub fn hand_size(&self, round: usize) -> usize {
         Self::NUM_ROUNDS - round
+    }
+
+    pub fn challenge_values(&self) -> ChallengeValues {
+        self.challenge_values
+    }
+
+    /// Other values, for trials of the balance.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn with_challenge_values(self, challenge_values: ChallengeValues) -> Rules {
+        Rules {
+            challenge_values,
+            ..self
+        }
     }
 
     /// Whether illegal cards can be played, and challenged.
@@ -328,7 +390,22 @@ impl Rules {
         choices
     }
 
-    /// Points for a finished round, before challenge penalties.
+    /// What the answer to a challenge leads to, when the play was legal or not.
+    pub fn settle(&self, answer: Answer, legal: bool) -> Settlement {
+        let values = self.challenge_values;
+        let (player, challenger) = match (answer, legal) {
+            (Answer::Shown, true) => (0, -values.wrong),
+            (Answer::Shown, false) => (-values.shown, values.right),
+            (Answer::GaveIn, _) => (-values.gave_in, values.right),
+        };
+        Settlement {
+            player,
+            challenger,
+            taken_back: answer == Answer::GaveIn || !legal,
+        }
+    }
+
+    /// Points for a finished round, before those from challenges.
     pub fn round_points(&self, bid: usize, tricks: usize, bonus: usize, mad: usize) -> i32 {
         let exact = bid == tricks;
         let bid_points = match (self.options.scoring, exact) {
@@ -417,6 +494,24 @@ mod tests {
         assert_eq!(rules.round_points(2, 3, 0, 0), 3);
         assert_eq!(rules.round_points(1, 0, 0, 0), 0);
         assert_eq!(rules.round_points(1, 2, 1, 2), -3);
+    }
+
+    #[test]
+    fn challenges_are_settled_by_the_answer() {
+        let settle = |answer, legal| {
+            let outcome = Rules::default().settle(answer, legal);
+            (outcome.player, outcome.challenger, outcome.taken_back)
+        };
+        let ChallengeValues {
+            shown,
+            gave_in,
+            right,
+            wrong,
+        } = CHALLENGE_VALUES;
+        assert_eq!(settle(Answer::Shown, true), (0, -wrong, false));
+        assert_eq!(settle(Answer::Shown, false), (-shown, right, true));
+        assert_eq!(settle(Answer::GaveIn, true), (-gave_in, right, true));
+        assert_eq!(settle(Answer::GaveIn, false), (-gave_in, right, true));
     }
 
     #[test]

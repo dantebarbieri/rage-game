@@ -2,8 +2,13 @@
 
 use super::*;
 use crate::card::parse_cards;
-use crate::rules::{ActionCards, ChangeRage, Ruleset};
+use crate::rules::{ActionCards, CHALLENGE_VALUES, ChangeRage, Ruleset};
 use crate::strategies::strategies_for;
+
+const SHOWN: i32 = CHALLENGE_VALUES.shown;
+const GAVE_IN: i32 = CHALLENGE_VALUES.gave_in;
+const RIGHT: i32 = CHALLENGE_VALUES.right;
+const WRONG: i32 = CHALLENGE_VALUES.wrong;
 
 fn challenges() -> RuleOptions {
     RuleOptions {
@@ -98,6 +103,17 @@ fn refuse_play(game: &mut Game, text: &str) -> GameError {
 fn challenge(game: &mut Game, player: usize, target: usize) {
     game.apply(PlayerAction::Challenge { player, target })
         .unwrap();
+}
+
+fn answer(game: &mut Game, show: bool) {
+    let player = game.current_player().unwrap();
+    game.apply(PlayerAction::Answer { player, show }).unwrap();
+}
+
+/// Challenge a card and have its player show their hand.
+fn test(game: &mut Game, player: usize, target: usize) {
+    challenge(game, player, target);
+    answer(game, true);
 }
 
 fn pass(game: &mut Game, player: usize) {
@@ -329,11 +345,11 @@ fn a_caught_player_pays_at_once_and_plays_another_card() {
     play(&mut game, "9R");
     assert_eq!(game.phase(), Phase::ChallengeWindow);
     assert_eq!(game.waiting_for(), [0, 2]);
-    challenge(&mut game, 0, 1);
+    test(&mut game, 0, 1);
     let view = game.view(None);
     assert_eq!((view.phase, view.current_player), (Phase::Replace, Some(1)));
-    assert_eq!(view.totals, [0, -10, 0]);
-    assert_eq!(view.penalties, [0, 10, 0]);
+    assert_eq!(view.totals, [RIGHT, -SHOWN, 0]);
+    assert_eq!(view.challenge_points, [RIGHT, -SHOWN, 0]);
     assert_eq!(view.trick[1].card, None);
     assert_eq!(view.trick[1].challenged_by, Some(0));
     assert_eq!(view.known_cards[1], parse_cards("9G").unwrap());
@@ -370,10 +386,10 @@ fn a_wrong_challenge_costs_the_challenger_and_settles_the_play() {
     let mut game = rig(challenges(), Color::Green, &hands, "");
     play(&mut game, "7R");
     play(&mut game, "9G");
-    challenge(&mut game, 3, 1);
+    test(&mut game, 3, 1);
     let view = game.view(None);
     assert_eq!(view.phase, Phase::Play);
-    assert_eq!(view.totals, [0, 0, 0, -10]);
+    assert_eq!(view.totals, [0, 0, 0, -WRONG]);
     assert_eq!(view.trick[1].legal, Some(true));
     assert_eq!(view.trick[1].card, Some("9G".parse().unwrap()));
     for player in [0, 2, 3] {
@@ -447,6 +463,90 @@ fn action_cards_are_beyond_suspicion_if_they_are_always_allowed() {
 }
 
 #[test]
+fn only_the_challenger_sees_the_hand() {
+    let hands = ["7R 1G 2P", "3R 9G Mad", "9R 2G 4P"];
+    let mut game = rig(challenges(), Color::Green, &hands, "");
+    play(&mut game, "7R");
+    play(&mut game, "9G");
+    challenge(&mut game, 2, 1);
+
+    // Everything waits for the answer.
+    let view = game.view(None);
+    assert_eq!((view.phase, view.waiting_for), (Phase::Answer, vec![1]));
+    let asked = view.challenge.unwrap();
+    assert_eq!((asked.challenger, asked.target), (2, 1));
+    assert_eq!(view.trick[1].legal, None);
+    assert_eq!(view.totals, [0, 0, 0]);
+    assert!(game.view(Some(1)).choices.is_empty());
+    assert!(matches!(
+        refuse_play(&mut game, "3R"),
+        GameError::WrongPhase(_)
+    ));
+    let other = PlayerAction::Answer {
+        player: 2,
+        show: true,
+    };
+    refuse(&mut game, other);
+    // Running out of time shows the hand, so that it hints at nothing.
+    assert_eq!(
+        game.timeout_action(1).unwrap(),
+        Some(PlayerAction::Answer {
+            player: 1,
+            show: true
+        })
+    );
+
+    answer(&mut game, true);
+    let hand = |game: &Game, viewer| game.view(viewer).seen_hands[1].clone();
+    assert_eq!(hand(&game, Some(2)), parse_cards("3R Mad 9G").ok());
+    for viewer in [None, Some(0), Some(1)] {
+        assert_eq!(hand(&game, viewer), None);
+        assert_eq!(game.view(viewer).known_cards[1], parse_cards("9G").unwrap());
+        let returned = game.view(viewer).trick[1].returned.unwrap();
+        assert_eq!(returned.legal, Some(false), "the verdict is for all");
+    }
+    replace(&mut game, "3R");
+    assert_eq!(hand(&game, Some(2)), parse_cards("Mad 9G").ok());
+    refuse(&mut game, other);
+}
+
+#[test]
+fn giving_in_does_not_tell_whether_the_play_was_legal() {
+    let table = |hand: &str| {
+        let hands = ["7R 1G 2P", hand, "9R 2G 4P"];
+        let mut game = rig(challenges(), Color::Green, &hands, "");
+        play(&mut game, "7R");
+        play(&mut game, "9G");
+        challenge(&mut game, 2, 1);
+        answer(&mut game, false);
+        game
+    };
+    let (mut liar, mut innocent) = (table("3R 9G Mad"), table("3B 9G Mad"));
+    for viewer in [None, Some(0), Some(2)] {
+        let view = innocent.view(viewer);
+        assert_eq!(view, liar.view(viewer));
+        assert_eq!(view.phase, Phase::Replace);
+        assert_eq!(view.challenge_points, [0, -GAVE_IN, RIGHT]);
+        assert_eq!(view.trick[1].answer, Some(Answer::GaveIn));
+        assert_eq!(view.trick[1].returned.unwrap().legal, None);
+        assert!(view.seen_hands.iter().all(Option::is_none));
+    }
+    let own = |game: &Game| game.view(Some(1)).trick[1].returned.unwrap().legal;
+    assert_eq!((own(&liar), own(&innocent)), (Some(false), Some(true)));
+
+    // An innocent player may put the same card back.
+    assert_eq!(innocent.view(Some(1)).choices.len(), 3);
+    replace(&mut innocent, "9G");
+    assert!(innocent.view(None).known_cards[1].is_empty());
+    assert!(innocent.view(Some(2)).can_challenge.is_empty());
+    assert_eq!(innocent.view(Some(1)).choices.len(), 0);
+    let reputation = |game: &Game| game.with_strategy_view(0, |v| v.reputations[1]);
+    assert_eq!(reputation(&innocent).proven_honest, 1);
+    replace(&mut liar, "3R");
+    assert_eq!(reputation(&liar).proven_lies, 1);
+}
+
+#[test]
 fn undoing_a_change_puts_its_cards_back() {
     let hands = ["7R 1G", "3R Change", "Change 9Y", "4B 2G"];
     let mut game = rig(challenges(), Color::Green, &hands, "Mad 6Y 5B 3G");
@@ -455,7 +555,7 @@ fn undoing_a_change_puts_its_cards_back() {
     assert_eq!(game.view(None).trump, Some(Color::Yellow));
     play(&mut game, "Change");
     assert_eq!(game.view(None).trump, Some(Color::Blue));
-    challenge(&mut game, 0, 1);
+    test(&mut game, 0, 1);
 
     // The later Change now turns up the first cards instead. The next one has
     // been seen by everyone, and nothing new has.
@@ -467,8 +567,8 @@ fn undoing_a_change_puts_its_cards_back() {
     assert_eq!(view.stock_count, 2);
     replace(&mut game, "3R");
     assert_eq!(game.view(None).trump, Some(Color::Yellow));
-    challenge(&mut game, 3, 2);
-    assert_eq!(game.view(None).totals, [0, -10, 0, -10]);
+    test(&mut game, 3, 2);
+    assert_eq!(game.view(None).totals, [RIGHT, -SHOWN, 0, -WRONG]);
 }
 
 #[test]
@@ -478,7 +578,7 @@ fn undoing_the_only_change_brings_the_old_trump_back() {
     play(&mut game, "7R");
     play(&mut game, "Change");
     play(&mut game, "4G");
-    challenge(&mut game, 2, 1);
+    test(&mut game, 2, 1);
     let view = game.view(None);
     assert_eq!((view.trump, view.winning), (Some(Color::Green), Some(2)));
     assert_eq!(view.stock_known, parse_cards("6Y").unwrap());
@@ -503,7 +603,7 @@ fn undoing_an_out_brings_the_trump_and_its_cards_back() {
     play(&mut game, "4G");
     assert_eq!(game.view(None).winning, Some(0));
     assert!(game.view(None).turned_up.is_empty());
-    challenge(&mut game, 0, 1);
+    test(&mut game, 0, 1);
     let view = game.view(None);
     assert_eq!((view.trump, view.winning), (Some(Color::Green), Some(2)));
     assert_eq!(view.turned_up, parse_cards("0G").unwrap());
@@ -521,7 +621,7 @@ fn a_chosen_trump_stands_when_an_earlier_card_goes() {
     play(&mut game, "7R");
     play(&mut game, "Change:blue");
     play(&mut game, "Change:green");
-    challenge(&mut game, 0, 1);
+    test(&mut game, 0, 1);
     assert_eq!(game.view(None).trump, Some(Color::Green));
 }
 
@@ -533,7 +633,7 @@ fn a_wild_keeps_its_number_when_another_is_taken_back() {
     play(&mut game, "Wild:blue:high");
     play(&mut game, "Wild:blue:high");
     assert_eq!(numbers(&game), [None, Some(16), Some(17)]);
-    challenge(&mut game, 0, 1);
+    test(&mut game, 0, 1);
     assert_eq!(numbers(&game), [None, None, Some(17)]);
     // The gap does not count, but the other Wild does.
     let blue = game.view(None).wild_numbers[Color::Blue as usize];
@@ -552,7 +652,7 @@ fn a_replacement_wild_goes_past_the_wilds_on_the_table() {
         play(&mut game, "Wild:blue:high");
         play(&mut game, "Wild:red:high");
         assert_eq!(numbers(&game), [None, Some(16), Some(16)]);
-        challenge(&mut game, 2, 1);
+        test(&mut game, 2, 1);
         replace(&mut game, &format!("Wild:red:{end}"));
         let trick = game.view(None).tricks[0].clone();
         assert_eq!(trick.plays[1].named.unwrap().number, Some(expected));
@@ -561,17 +661,17 @@ fn a_replacement_wild_goes_past_the_wilds_on_the_table() {
 }
 
 #[test]
-fn penalties_stay_in_the_score_of_the_round() {
+fn challenge_points_stay_in_the_score_of_the_round() {
     let mut game = rig(challenges(), Color::Green, &["7R", "3B"], "");
     play(&mut game, "7R");
     play(&mut game, "3B");
-    challenge(&mut game, 0, 1);
+    test(&mut game, 0, 1);
     assert_eq!(game.phase(), Phase::RoundOver);
     let view = game.view(None);
     let points: Vec<i32> = view.results[0].iter().map(|r| r.points).collect();
     // Player 0 missed a bid of zero with one trick, and accused wrongly.
-    assert_eq!(points, [1 - 5 - 10, 10]);
-    assert_eq!(view.results[0][0].penalty, 10);
+    assert_eq!(points, [1 - 5 - WRONG, 10]);
+    assert_eq!(view.results[0][0].challenge_points, -WRONG);
     assert_eq!(view.totals, points);
     assert!(game.waiting_for().is_empty());
 }
@@ -600,12 +700,16 @@ impl Strategy for Brawler {
     fn choose_challenge(&self, _: &StrategyView, _: usize, _: &mut dyn rand::Rng) -> bool {
         true
     }
+    fn shows_hand(&self, _: &StrategyView, rng: &mut dyn rand::Rng) -> bool {
+        rng.random()
+    }
 }
 
 #[test]
 fn views_and_bots_do_not_depend_on_hidden_cards() {
     let mut checked = 0;
     let mut settled_later = 0;
+    let (mut saw_hand, mut gave_in) = (0, 0);
     for (number, options) in RuleOptions::all().into_iter().enumerate() {
         let bots = strategies_for(&options);
         let players = 2 + number % 7;
@@ -626,7 +730,7 @@ fn views_and_bots_do_not_depend_on_hidden_cards() {
                 continue;
             }
             count += 1;
-            if count.is_multiple_of(5) || game.phase() == Phase::Replace {
+            if count.is_multiple_of(5) || matches!(game.phase(), Phase::Answer | Phase::Replace) {
                 for viewer in std::iter::once(None).chain((0..players).map(Some)) {
                     let mut twin =
                         Game::replay(options, names.clone(), number as u64, log.clone()).unwrap();
@@ -650,6 +754,10 @@ fn views_and_bots_do_not_depend_on_hidden_cards() {
                         );
                         checked += 1;
                     }
+                    let view = game.view(viewer);
+                    saw_hand += usize::from(view.seen_hands.iter().any(Option::is_some));
+                    let hidden = |p: &PublicPlay| p.returned.is_some_and(|r| r.legal.is_none());
+                    gave_in += usize::from(view.trick.iter().any(hidden));
                     settled_later += usize::from(!game.round.stock_known().is_empty());
                 }
             }
@@ -660,4 +768,5 @@ fn views_and_bots_do_not_depend_on_hidden_cards() {
     }
     assert!(checked > 5000, "{checked}");
     assert!(settled_later > 0);
+    assert!(saw_hand > 100 && gave_in > 100, "{saw_hand} {gave_in}");
 }

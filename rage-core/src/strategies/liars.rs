@@ -6,7 +6,7 @@ use super::common::{Reading, lie_chance, looks_like_a_lie};
 use super::simple::aim;
 use super::{Counter, common::cheapest};
 use crate::rules::{PlayChoice, Rules};
-use crate::strategy::{Complexity, Strategy, StrategyDescription, StrategyView};
+use crate::strategy::{Complexity, PublicPlay, Strategy, StrategyDescription, StrategyView};
 
 /// Plays like Counter, but breaks the rules when it helps and looks innocent.
 pub struct Fibber;
@@ -34,7 +34,7 @@ impl Strategy for Fibber {
                 "Forces everyone to think about challenges".into(),
             ],
             weaknesses: vec![
-                "Each time it is caught costs 10 points".into(),
+                "Each time it is caught costs points".into(),
                 "Once caught, it is watched".into(),
             ],
         }
@@ -60,7 +60,7 @@ impl Strategy for Fibber {
         let loss = |choice| seat.outlook(reading.as_move(choice)).loss;
         let lie = cheapest(&lies, loss);
         let risk = looks_like_a_lie(view, &reading, 0.3);
-        if loss(honest) - loss(lie) > 0.05 + 0.8 * risk {
+        if loss(honest) - loss(lie) > 0.05 + 0.5 * risk {
             lie
         } else {
             honest
@@ -69,6 +69,15 @@ impl Strategy for Fibber {
 
     fn choose_challenge(&self, view: &StrategyView, place: usize, rng: &mut dyn Rng) -> bool {
         Counter.choose_challenge(view, place, rng)
+    }
+
+    fn shows_hand(&self, view: &StrategyView, _rng: &mut dyn Rng) -> bool {
+        let lied = |p: &PublicPlay| p.player == view.player && p.legal == Some(false);
+        let hidden = view.hand.len() - view.known_cards[view.player].len();
+        // Hiding a card is worth about a tenth of a point.
+        let values = view.rules.challenge_values();
+        let extra = (values.gave_in - values.shown) as f32;
+        !view.trick.iter().any(lied) || extra >= 0.1 * hidden as f32
     }
 }
 
@@ -89,11 +98,11 @@ impl Strategy for Skeptic {
             complexity: Complexity::Medium,
             bidding: "What its hand is worth, like Counter.".into(),
             playing: "The same as Counter.".into(),
-            honesty: "Never lies, and expects everyone else to. Challenges as soon as a lie is \
-                      about as likely as not, and sooner against a known liar."
+            honesty: "Never lies, and expects everyone else to. Challenges when a lie is almost \
+                      as likely as not, and soonest against a known liar."
                 .into(),
             strengths: vec!["A nightmare for liars".into()],
-            weaknesses: vec!["Pays 10 points for every honest player it accuses".into()],
+            weaknesses: vec!["Pays for every honest player it accuses".into()],
         }
     }
 
@@ -110,6 +119,6 @@ impl Strategy for Skeptic {
     }
 
     fn choose_challenge(&self, view: &StrategyView, place: usize, _rng: &mut dyn Rng) -> bool {
-        lie_chance(view, place, 0.35) > 0.5
+        lie_chance(view, place, 0.25) > 0.4
     }
 }

@@ -2,8 +2,7 @@ use rand::Rng;
 use serde::{Deserialize, Serialize};
 
 use crate::card::{Card, Color, NUM_COLORS, NUM_FACES};
-use crate::history::ReturnedCard;
-use crate::rules::{PlayChoice, Rules};
+use crate::rules::{Answer, PlayChoice, Rules};
 use crate::trick::Named;
 
 /// A card on the table as one viewer may see it.
@@ -18,12 +17,30 @@ pub struct PublicPlay {
     pub trump_after: Option<Color>,
     /// It left the led color, so it was open to a challenge.
     pub suspicious: bool,
-    /// Whether the play was legal, if this viewer may know: it was not
-    /// suspicious, a challenge settled it, or the viewer made it.
+    /// Whether the card that is here is legal, if this viewer may know: it was
+    /// not suspicious, its player showed their hand, it is a replacement, or the
+    /// viewer played it.
     pub legal: Option<bool>,
     pub challenged_by: Option<usize>,
-    /// The illegal card that was here before.
-    pub returned: Option<ReturnedCard>,
+    /// `None` until the challenged player answers.
+    pub answer: Option<Answer>,
+    /// The card that was here before a challenge took it back.
+    pub returned: Option<PublicReturned>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PublicReturned {
+    pub card: Card,
+    pub named: Option<Named>,
+    /// `None` for a player who gave in, except to themselves.
+    pub legal: Option<bool>,
+}
+
+/// A challenge that waits for an answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PendingChallenge {
+    pub challenger: usize,
+    pub target: usize,
 }
 
 impl PublicPlay {
@@ -47,9 +64,19 @@ pub struct PublicTrick {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Reputation {
     pub suspicious_plays: u32,
-    /// Times a suspicious play turned out to be illegal, either in a challenge
-    /// or because the player later showed a card they should have followed with.
+    /// Times the player followed the led color, so they could have lied.
+    pub followed: u32,
+    /// Suspicious plays that turned out to be illegal: the player showed their
+    /// hand, or played a card later that they should have followed with.
     pub proven_lies: u32,
+    /// Suspicious plays that turned out to be legal.
+    pub proven_honest: u32,
+    /// Times the player gave in and no card has told why.
+    pub gave_in: u32,
+    /// Challenges the player made.
+    pub challenges: u32,
+    /// Suspicious plays of others they let pass, in finished tricks.
+    pub let_pass: u32,
 }
 
 /// Everything one player may legally know when deciding, and nothing else.
@@ -96,6 +123,10 @@ pub struct StrategyView<'a> {
     pub hand_sizes: &'a [usize],
     /// Cards each player is known to hold: caught, taken back and not played.
     pub known_cards: &'a [Vec<Card>],
+    /// Whole hands this player saw in a challenge, less the cards played since.
+    pub seen_hands: &'a [Option<Vec<Card>>],
+    /// The challenge that waits for an answer.
+    pub challenge: Option<PendingChallenge>,
     pub totals: &'a [i32],
     pub reputations: &'a [Reputation],
 }
@@ -114,6 +145,13 @@ impl StrategyView<'_> {
         self.choices.iter().copied().filter(|c| c.legal)
     }
 
+    /// Cards this player knows another one holds.
+    pub fn cards_of(&self, player: usize) -> &[Card] {
+        self.seen_hands[player]
+            .as_deref()
+            .unwrap_or(&self.known_cards[player])
+    }
+
     /// Copies of each face this player cannot account for: in the stock or in
     /// another hand. Indexed by [`Card::index`].
     pub fn unseen(&self) -> [u8; NUM_FACES] {
@@ -127,12 +165,9 @@ impl StrategyView<'_> {
             .flat_map(|t| &t.plays)
             .chain(self.trick)
             .filter_map(|p| p.card);
-        let others = self
-            .known_cards
-            .iter()
-            .enumerate()
-            .filter(|&(p, _)| p != self.player)
-            .flat_map(|(_, cards)| cards.iter().copied());
+        let others = (0..self.num_players)
+            .filter(|&p| p != self.player)
+            .flat_map(|p| self.cards_of(p).iter().copied());
         for card in self
             .hand
             .iter()
@@ -213,6 +248,12 @@ pub trait Strategy: Send + Sync {
     /// Asked right after the play, and again before the trick is taken away.
     fn choose_challenge(&self, _view: &StrategyView, _place: usize, _rng: &mut dyn Rng) -> bool {
         false
+    }
+
+    /// Whether to show the hand to the challenger rather than give in. Showing
+    /// always costs fewer points, but the challenger sees every card.
+    fn shows_hand(&self, _view: &StrategyView, _rng: &mut dyn Rng) -> bool {
+        true
     }
 }
 

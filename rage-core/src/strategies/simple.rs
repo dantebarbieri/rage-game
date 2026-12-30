@@ -48,6 +48,10 @@ impl Strategy for Random {
     fn choose_challenge(&self, _view: &StrategyView, _place: usize, rng: &mut dyn Rng) -> bool {
         rng.random_range(0..12) == 0
     }
+
+    fn shows_hand(&self, _view: &StrategyView, rng: &mut dyn Rng) -> bool {
+        rng.random()
+    }
 }
 
 /// Reads its own hand and the table, and nothing else.
@@ -159,7 +163,7 @@ impl Strategy for Hothead {
     }
 
     fn choose_challenge(&self, view: &StrategyView, place: usize, _rng: &mut dyn Rng) -> bool {
-        lie_chance(view, place, 0.3) > 0.6
+        lie_chance(view, place, 0.3) > 0.4
     }
 }
 

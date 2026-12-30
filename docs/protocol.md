@@ -315,9 +315,15 @@ example leaves out some list items). `round` counts from 0.
 - `hold_ms` appears when a trick has just ended. See [Pace](#pace).
 - `ready` lists the seats that are done with the scores, during `round_over`.
 
-**What it never says.** Until a play is challenged, `legal` is null for everyone except the
-player who made it, even if a later card proves the lie. Nobody gets other hands, the order of
-the stock or the seed. After the game all of it is in the replay.
+**What it never says.** Until a play is judged, `legal` is null for everyone except the
+player who made it, even if a later card proves the lie. Nobody gets the order of the stock or
+the seed. After the game all of it is in the replay.
+
+**Shown hands.** `seen_hands` holds the hands that others showed the receiver when challenged.
+Only the challenger ever gets one, and gets it again after reconnecting. If a player gives in
+instead, nobody is told whether the play really was illegal, and `legal` stays null for
+everyone else. The replay tells after the game. (The names here are planned, and the engine may
+settle on others.)
 
 **Challenge points.** `challenge_points` is what each player has gained or lost by challenges
 this round, with its sign. The same number is in each round's `results`. It counts in `totals`
@@ -330,7 +336,7 @@ fields `penalties` and `penalty`, and count only losses, as positive numbers.)
 ```json
 {"type": "Error", "code": "stale", "message": "The game has moved on since then"}
 {"type": "Kicked", "reason": "The host removed you from the table"}
-{"type": "Paused", "retry_after_ms": 2000}
+{"type": "Paused", "retry_after_ms": 1000}
 {"type": "Pong"}
 ```
 
@@ -405,10 +411,22 @@ was looking at. `target` is a seat from `can_challenge`.
 - A player's card in a trick can be challenged once. So round, trick and target can only mean
   one card. If someone else was faster, or that trick is over, the answer is `stale`, and no
   other card is ever hit.
-- While a caught player picks a new card (phase `replace`), other challenges get `stale` too.
-  They are possible again after that, if `can_challenge` says so.
+- While a challenge is being settled (phases `answer` and `replace`), other challenges get
+  `stale` too. They are possible again after that, if `can_challenge` says so.
 - `Pass` gives up challenging in this trick. It is only needed in the challenge window. A
   second pass, or one for a trick that is over, is accepted and does nothing.
+
+### Answering a challenge
+
+A challenge starts the phase `answer`. The challenged player shows their hand to the
+challenger alone, and the play is judged, or gives in and counts as caught:
+
+```json
+{"type": "Action", "seq": 285, "action": {"type": "answer", "player": 2, "show": true}}
+```
+
+A caught player then replaces the card, as after any lost challenge. Nobody else can do
+anything until the answer is there.
 
 ### Between rounds
 
@@ -424,13 +442,14 @@ ready, or after 60 seconds. A late one is accepted and does nothing.
 | Phase | Time | When it runs out |
 |---|---|---|
 | `bid`, `play`, `replace` | The turn timer, 60 seconds unless the host changed it | Steady, a plain honest bot, makes this one move |
+| `answer` | 15 seconds, even with the turn timer off | The engine answers for them |
 | `challenge_window` | 8 seconds for everyone together, even with the turn timer off | Everyone left passes |
 | `round_over` | 60 seconds | The next round starts |
 
-- A turn's clock starts when the turn starts. A wrong challenge during someone's turn does not
-  restart it. After a caught card has been replaced, the player whose turn it was starts again.
-- The challenge window keeps its one deadline while people pass and challenge. It starts again
-  after a replaced card, if there is still something to challenge.
+- Every step gets its full time when it starts. A challenge interrupts the step it comes in.
+  Once it is settled, the player whose turn it was starts again with their full time, and so
+  does a challenge window that still has something to challenge.
+- The challenge window keeps its one deadline while people pass.
 - If someone who is not connected runs out of time on their turn, a bot plays for them (`away`)
   until they are back. With the turn timer off that takes two minutes.
 - In a rated game, someone who is gone for two minutes on their own turn forfeits.

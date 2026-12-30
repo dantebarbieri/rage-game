@@ -339,7 +339,7 @@ async fn an_answer_has_a_deadline_of_its_own_and_then_the_turn_starts_again() {
         assert_eq!(g.tick(), Ok(Tick::Acted));
         let expected = PlayerAction::Answer {
             player: target,
-            show: !lie,
+            show: true,
         };
         assert_eq!(g.action_log.last(), Some(&expected));
         assert!(!g.players[target].away);

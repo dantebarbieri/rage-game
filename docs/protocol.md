@@ -329,8 +329,9 @@ round ends, less the cards played since.
 
 **Challenge points.** `challenge_points` is what each player has gained or lost by challenges
 this round, with its sign. The same number is in each round's `results`. It counts in `totals`
-at once. Show these numbers rather than working them out from the rules: a caught player loses
-10 and the challenger gains 5, and a wrong challenger loses 5.
+at once. Show these numbers rather than working them out from the rules: a player caught
+after showing their hand loses 5, one who gives in loses 10, the challenger gains 5 either way,
+and a wrong challenger loses 5.
 
 ### Other messages
 
@@ -444,10 +445,8 @@ After it, the play in `trick` says what happened, in `challenged_by` and `answer
 After giving in, `returned.legal` is null for everyone but the player themselves. While the
 card is missing, `card` is null.
 
-If the time runs out, the engine shows the hand when the play was legal and gives in when it
-was not. No message says that an answer came from the clock. People who watch the clock can
-still work it out, and so what the play was. That is accepted, and the page should not point
-it out.
+If the time runs out, the hand is shown, whether or not the play was legal. No message says
+that an answer came from the clock.
 
 ### Between rounds
 
@@ -463,7 +462,7 @@ ready, or after 60 seconds. A late one is accepted and does nothing.
 | Phase | Time | When it runs out |
 |---|---|---|
 | `bid`, `play`, `replace` | The turn timer, 60 seconds unless the host changed it | Steady, a plain honest bot, makes this one move |
-| `answer` | 15 seconds, even with the turn timer off | The engine answers for them, see [Answering a challenge](#answering-a-challenge) |
+| `answer` | 15 seconds, even with the turn timer off | The hand is shown |
 | `challenge_window` | 8 seconds for everyone together, even with the turn timer off | Everyone left passes |
 | `round_over` | 60 seconds | The next round starts |
 

@@ -271,8 +271,8 @@ meanwhile, so its moves keep their order, and a move that cannot be saved is und
 - Bots wait equally long after a suspicious play whether or not it was legal.
 - `tests/secrecy.rs` changes everything hidden under a running server and requires every
   client to receive exactly the same bytes.
-- One thing can be inferred and is accepted. A player whose time to answer runs out shows the
-  hand if the play was legal and gives in if not. Someone who watches the clock may notice.
+- A player whose time to answer runs out shows the hand, legal or not, so the clock tells
+  nothing.
 
 ### Moves out of turn
 

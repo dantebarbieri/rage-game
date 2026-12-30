@@ -1,0 +1,17 @@
+# Rust
+target/
+
+# Node / Frontend
+node_modules/
+dist/
+dev-dist/
+
+# WASM build output
+pkg/
+
+# OS
+.DS_Store
+
+# Local state
+data/
+.env

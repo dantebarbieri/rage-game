@@ -3,7 +3,11 @@ import type { AccountHeaderElement } from '@danteb/accounts-client/header';
 import { useOnline } from '@/lib/accounts';
 
 const TOUCH = `@media (pointer: coarse) {
-  a, button { display: inline-flex; align-items: center; min-height: 44px; }
+  a, button, .primary { display: inline-flex; align-items: center; box-sizing: border-box; min-height: 44px; }
+}
+/* Signing out is on the settings page too, and here it would take a line of its own. */
+@media (max-width: 639px) {
+  nav > button:nth-of-type(1) { display: none; }
 }`;
 
 /** The account widget shared by every game on this site. Nothing without accounts. */

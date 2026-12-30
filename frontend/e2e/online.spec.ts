@@ -203,9 +203,11 @@ test('the table can be sent again while cards are moving', async ({ browser }) =
     const server = page.connectToServer();
     connections += 1;
     page.onMessage((m) => server.send(m));
-    // Everything arrives three times, the copies in the middle of the animation.
+    // Every state of the game arrives three times, the copies in the middle of the animation.
     server.onMessage((m) => {
       page.send(m);
+      // An old state of the lobby would switch its buttons off again.
+      if (!String(m).includes('"type":"GameState"')) return;
       for (const ms of [90, 260]) setTimeout(() => page.send(m), ms);
     });
     drop = () => void page.close({ code: 3000 }).then(() => server.close());

@@ -119,6 +119,11 @@
 }
 
 @layer base {
+  /* Quick taps on a phone must not zoom the page. */
+  html {
+    touch-action: manipulation;
+  }
+
   *,
   ::after,
   ::before {

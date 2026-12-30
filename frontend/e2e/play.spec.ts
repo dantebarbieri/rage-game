@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { axe } from './axe';
-import { BOTS, CHALLENGES, deal, main, moment, numberCard, openSave, prepare, settings, step, strip, tapCard, YOU } from './helpers';
+import { BOTS, CHALLENGES, deal, main, moment, numberCard, openSave, prepare, settings, step, strip, settled, tapCard, YOU } from './helpers';
 import type { RuleOptions } from '../src/types';
 
 const over = (page: Page) => page.getByRole('button', { name: 'Play again' });
@@ -129,6 +129,10 @@ test('a Change lets its player pick the trump, if so set', async ({ page }) => {
   const color = (await colors.first().textContent())!.toLowerCase();
   await colors.first().click();
   await expect(page.locator('[data-part=news]')).toContainText(`Trump is now ${color}`);
+  // It must not cover anyone's card.
+  await settled(page);
+  const bottom = await page.locator('[data-part=news]').evaluate((el) => el.getBoundingClientRect().bottom);
+  expect(bottom).toBeLessThanOrEqual((await page.locator('[data-part=seats]').boundingBox())!.y);
   await expect(page.locator('[data-part=trump]')).toContainText(color, { ignoreCase: true });
 });
 

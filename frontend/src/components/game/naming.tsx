@@ -121,12 +121,14 @@ export function Naming({
                 }}
               >
                 <SuitIcon color={color} decorative className="size-6 shrink-0" />
-                {COLOR_NAMES[color]}
-                {(color === view.trump || (wild && color === view.led)) && (
-                  <span className="ml-auto text-right text-sm leading-4 font-semibold">
-                    {[color === view.trump && 'trump', wild && color === view.led && 'led'].filter(Boolean).join(', ')}
-                  </span>
-                )}
+                <span className="min-w-0 leading-5">
+                  {COLOR_NAMES[color]}
+                  {(color === view.trump || (wild && color === view.led)) && (
+                    <span className="block text-sm leading-4 font-semibold">
+                      {[color === view.trump && 'trump', wild && color === view.led && 'led'].filter(Boolean).join(', ')}
+                    </span>
+                  )}
+                </span>
               </button>
             ))}
           </div>

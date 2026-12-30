@@ -162,7 +162,11 @@ export function Seats({
                   me && !active && 'ring-2 ring-table-muted/60',
                 )}
               >
-                <p className="w-full truncate text-[0.8125rem] leading-5 font-semibold" title={name}>
+                <p className={cn(
+                    'w-full truncate leading-5 font-semibold',
+                    !me && name.length > 9 ? 'font-display text-[0.9375rem]' : 'text-[0.8125rem]',
+                  )}
+                  title={name}>
                   {me ? (name === 'You' ? 'You' : <>You<span className="sr-only">, {name}</span></>) : name}
                 </p>
                 {!bidding && (
@@ -228,7 +232,7 @@ export function Seats({
                   <button
                     type="button"
                     aria-label={`See ${possessive(name)} hand again`}
-                    className="absolute -top-2 left-0 grid size-11 cursor-pointer place-items-start outline-none focus-visible:[&>span]:ring-3 focus-visible:[&>span]:ring-ring"
+                    className="absolute top-11 -right-1 grid size-11 cursor-pointer place-items-center justify-items-end outline-none focus-visible:[&>span]:ring-3 focus-visible:[&>span]:ring-ring"
                     onClick={(e) => {
                       e.stopPropagation();
                       onSee(player);

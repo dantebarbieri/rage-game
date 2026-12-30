@@ -123,13 +123,14 @@ function useNews(view: GameView, instant: boolean) {
 function Toast({ news, onDismiss }: { news: News[]; onDismiss: () => void }) {
   if (!news.length) return null;
   return (
+    // Over the round and the buttons, so that the table stays in sight.
     // The same is spoken from a live region, so this is for the eyes only.
-    <div aria-hidden className="pointer-events-none absolute inset-x-0 top-1/2 z-30 flex -translate-y-1/2 flex-col items-center gap-2 px-2">
+    <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0.5 z-30 flex flex-col items-center gap-1 px-2">
       {news.map(({ key, title, text, color }) => (
         <div
           key={key}
           data-part="news"
-          className="toast pointer-events-auto max-w-sm rounded-xl px-5 py-3 text-center shadow-xl ring-2 ring-white"
+          className="toast pointer-events-auto max-w-md rounded-xl px-4 py-1 text-center shadow-xl ring-2 ring-white"
           style={
             color
               ? { background: PALETTE[color].base, color: PALETTE[color].ink }
@@ -137,11 +138,11 @@ function Toast({ news, onDismiss }: { news: News[]; onDismiss: () => void }) {
           }
           onClick={onDismiss}
         >
-          <p className="title flex items-center justify-center gap-2 text-3xl">
-            {color && <SuitIcon color={color} decorative className="size-7 shrink-0" />}
+          <p className="title flex items-center justify-center gap-1.5 text-xl">
+            {color && <SuitIcon color={color} decorative className="size-5 shrink-0" />}
             {title}
           </p>
-          <p className="mt-1 text-sm font-medium">{text}</p>
+          <p className="text-sm leading-[1.15rem] font-medium">{text}</p>
         </div>
       ))}
     </div>
@@ -555,8 +556,9 @@ export function Board({
   return (
     <div
       ref={root}
-      className="flex min-w-0 flex-1 flex-col gap-1.5 bg-table px-[max(0.5rem,var(--inset-right))] pt-1 pb-2 pl-[max(0.5rem,var(--inset-left))] text-table-foreground roomy:gap-3 roomy:p-4"
+      className="relative flex min-w-0 flex-1 flex-col gap-1.5 bg-table px-[max(0.5rem,var(--inset-right))] pt-1 pb-2 pl-[max(0.5rem,var(--inset-left))] text-table-foreground roomy:gap-3 roomy:p-4"
     >
+      <Toast news={news} onDismiss={dismiss} />
       <header className="mx-auto flex min-h-11 w-full max-w-5xl items-center gap-3">
         <p className="font-display text-lg font-bold whitespace-nowrap">
           Round {view.round + 1}
@@ -618,7 +620,6 @@ export function Board({
               >
                 {!size.side && <TrumpCard view={view} />}
               </Seats>
-              <Toast news={news} onDismiss={dismiss} />
             </div>
             <div className={cn('flex min-w-0 flex-col gap-1.5 roomy:gap-3', size.side && 'flex-1 basis-[46%] justify-end')}>
               {coached && (
@@ -637,7 +638,7 @@ export function Board({
                 />
               )}
               {answering ? timed && <p className="text-center text-sm">If time runs out, you show your hand.</p> : !size.tight && goal()}
-              {view.hand && answering && (size.tight || size.side) ? (
+              {view.hand && ((answering && (size.tight || size.side)) || (bidding && size.side && sideHand < 80)) ? (
                 <SmallHand hand={view.hand} />
               ) : view.hand && (
                 <Hand
@@ -750,7 +751,7 @@ export function Board({
                   })()}
                 </DialogDescription>
               </DialogHeader>
-              <ul aria-label="Cards" className="grid grid-cols-5 gap-1.5 sm:grid-cols-8">
+              <ul aria-label="Cards" className="grid grid-cols-5 gap-1.5 sm:grid-cols-8 [@media(max-height:480px)]:grid-cols-10">
                 {sortHand(lookedAt).map((code, i) => (
                   <li key={i}>
                     <PlayingCard card={parseCard(code)} />

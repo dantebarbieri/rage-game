@@ -80,12 +80,12 @@ happens to the card, so the rest is ours.
   is a pause until everyone who may still challenge has passed or run out of time.
 - **The answer.** The challenged player answers first, and everything else waits:
   - **Show the hand.** The challenger, and nobody else, sees the player's whole hand. The
-    game then judges the play. If it was illegal the player is caught. If it was legal the
-    challenger was wrong.
-  - **Give in.** The hand stays hidden and the player counts as caught. An innocent player
-    may do this to hide their hand. The others see that the player gave in, not whether the
-    play was legal.
-- **Caught:** the player loses 10 points and the challenger gains 5, at once. The player
+    game then judges the play. If it was illegal the player is caught and loses 5 points. If
+    it was legal the challenger was wrong.
+  - **Give in.** The hand stays hidden and the player counts as caught, but loses 10 points
+    instead of 5. An innocent player may do this too. The others see that the player gave
+    in, not whether the play was legal.
+- **Caught:** the player loses those points and the challenger gains 5, at once. The player
   takes the card back and must put a legal card in its place. Later cards stay. The trick
   is then worked out again from the cards on the table in order, so what the returned card
   did to the trump is undone.
@@ -94,7 +94,8 @@ happens to the card, so the rest is ours.
 - Legality is judged by the hand at the moment of the play.
 - The challenger's view keeps showing the hand they saw for the rest of the round, less the
   cards played since. The others learn only that it was shown, and the verdict.
-- A player who runs out of time shows the hand if the play was legal, and gives in if not.
+- A player who runs out of time always shows the hand. That costs the fewest points, and
+  running out of time hints at nothing.
 - A play nobody challenges stands.
 - A replacement card is always legal and cannot be challenged.
 

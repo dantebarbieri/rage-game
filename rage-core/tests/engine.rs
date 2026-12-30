@@ -154,7 +154,7 @@ fn honest_bots_never_break_a_rule_and_liars_do() {
         strategies: ["Fibber", "Skeptic", "Fibber", "Skeptic"]
             .map(String::from)
             .into(),
-        num_games: 40,
+        num_games: 400,
         base_seed: 1,
     };
     let games = Simulator::new(config).unwrap().run().unwrap();

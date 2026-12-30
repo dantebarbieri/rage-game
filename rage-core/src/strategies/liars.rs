@@ -6,7 +6,10 @@ use super::common::{Reading, lie_chance, looks_like_a_lie};
 use super::simple::aim;
 use super::{Counter, common::cheapest};
 use crate::rules::{PlayChoice, Rules};
-use crate::strategy::{Complexity, Strategy, StrategyDescription, StrategyView};
+use crate::strategy::{Complexity, PublicPlay, Strategy, StrategyDescription, StrategyView};
+
+/// With this many cards nobody knows, a caught Fibber pays to hide them.
+const SECRETIVE: usize = 8;
 
 /// Plays like Counter, but breaks the rules when it helps and looks innocent.
 pub struct Fibber;
@@ -69,6 +72,12 @@ impl Strategy for Fibber {
 
     fn choose_challenge(&self, view: &StrategyView, place: usize, rng: &mut dyn Rng) -> bool {
         Counter.choose_challenge(view, place, rng)
+    }
+
+    fn shows_hand(&self, view: &StrategyView, _rng: &mut dyn Rng) -> bool {
+        let lied = |p: &PublicPlay| p.player == view.player && p.legal == Some(false);
+        let hidden = view.hand.len() - view.known_cards[view.player].len();
+        !(view.trick.iter().any(lied) && hidden >= SECRETIVE)
     }
 }
 

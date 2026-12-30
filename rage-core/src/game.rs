@@ -936,22 +936,15 @@ impl Game {
     }
 
     /// A move for someone who ran out of time, or `None` if the game is not
-    /// waiting for them. They never challenge, and show their hand only if their
-    /// play was legal. Other moves are those of a plain bot.
+    /// waiting for them. They never challenge, and always show their hand, so
+    /// that running out of time hints at nothing. Other moves are those of a plain bot.
     pub fn timeout_action(&self, player: usize) -> Result<Option<PlayerAction>> {
         if !self.waiting_for().contains(&player) {
             return Ok(None);
         }
         match self.phase {
             Phase::ChallengeWindow => Ok(Some(PlayerAction::Pass { player })),
-            Phase::Answer => {
-                let play = self
-                    .round
-                    .asked()
-                    .map(|place| &self.round.trick.plays[place]);
-                let show = play.is_some_and(|p| p.legal);
-                Ok(Some(PlayerAction::Answer { player, show }))
-            }
+            Phase::Answer => Ok(Some(PlayerAction::Answer { player, show: true })),
             _ => self.bot_action(player, &Steady),
         }
     }

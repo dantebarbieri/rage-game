@@ -343,8 +343,8 @@ fn a_caught_player_pays_at_once_and_plays_another_card() {
     test(&mut game, 0, 1);
     let view = game.view(None);
     assert_eq!((view.phase, view.current_player), (Phase::Replace, Some(1)));
-    assert_eq!(view.totals, [5, -10, 0]);
-    assert_eq!(view.challenge_points, [5, -10, 0]);
+    assert_eq!(view.totals, [5, -5, 0]);
+    assert_eq!(view.challenge_points, [5, -5, 0]);
     assert_eq!(view.trick[1].card, None);
     assert_eq!(view.trick[1].challenged_by, Some(0));
     assert_eq!(view.known_cards[1], parse_cards("9G").unwrap());
@@ -482,12 +482,12 @@ fn only_the_challenger_sees_the_hand() {
         show: true,
     };
     refuse(&mut game, other);
-    // A lie costs the same either way, so time running out does not show it.
+    // Running out of time shows the hand, so that it hints at nothing.
     assert_eq!(
         game.timeout_action(1).unwrap(),
         Some(PlayerAction::Answer {
             player: 1,
-            show: false
+            show: true
         })
     );
 
@@ -563,7 +563,7 @@ fn undoing_a_change_puts_its_cards_back() {
     replace(&mut game, "3R");
     assert_eq!(game.view(None).trump, Some(Color::Yellow));
     test(&mut game, 3, 2);
-    assert_eq!(game.view(None).totals, [5, -10, 0, -5]);
+    assert_eq!(game.view(None).totals, [5, -5, 0, -5]);
 }
 
 #[test]

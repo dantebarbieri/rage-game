@@ -244,12 +244,10 @@ pub trait Strategy: Send + Sync {
         false
     }
 
-    /// Whether to show the hand to the challenger rather than give in. A lie
-    /// costs the same either way, so showing it would only give the hand away.
-    fn shows_hand(&self, view: &StrategyView, _rng: &mut dyn Rng) -> bool {
-        view.trick
-            .iter()
-            .any(|p| p.player == view.player && p.legal == Some(true))
+    /// Whether to show the hand to the challenger rather than give in. Showing
+    /// always costs fewer points, but the challenger sees every card.
+    fn shows_hand(&self, _view: &StrategyView, _rng: &mut dyn Rng) -> bool {
+        true
     }
 }
 

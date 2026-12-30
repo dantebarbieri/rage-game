@@ -3,7 +3,7 @@ use rand::Rng;
 use super::common::{Reading, break_even, lie_chance, looks_like_a_lie, round_bid};
 use super::sampling::{Dealer, Playout};
 use crate::rules::{Answer, PlayChoice};
-use crate::strategy::{Complexity, PublicPlay, Strategy, StrategyDescription, StrategyView};
+use crate::strategy::{Complexity, Strategy, StrategyDescription, StrategyView};
 
 /// Plays the rest of the round out many times on guesses at the hidden cards.
 pub struct Mastermind {
@@ -97,11 +97,17 @@ impl Mastermind {
             .collect()
     }
 
-    /// What giving in costs, with the gain of the challenger.
-    fn cost(&self, view: &StrategyView) -> f32 {
-        let outcome = view.rules.settle(Answer::GaveIn, false);
+    /// What an answer to a challenge costs in points, with the gain of the
+    /// challenger, and in what it gives away.
+    fn cost(&self, view: &StrategyView, answer: Answer, legal: bool) -> f32 {
+        let outcome = view.rules.settle(answer, legal);
         let others = self.weights.rivalry / (view.num_players - 1) as f32;
-        others * outcome.challenger as f32 - outcome.player as f32
+        let hidden = view.hand.len() - view.known_cards[view.player].len();
+        let given_away = match answer {
+            Answer::Shown => self.weights.insight * hidden as f32,
+            Answer::GaveIn => 0.0,
+        };
+        others * outcome.challenger as f32 - outcome.player as f32 + given_away
     }
 
     /// The best of these plays and its value.
@@ -197,7 +203,10 @@ impl Strategy for Mastermind {
         let (lie, lie_value) = self.best_play(view, &reading, effort, lies, rng);
         let doubt = looks_like_a_lie(view, &reading, 0.3);
         let caught = self.weights.caution + (1.0 - self.weights.caution) * doubt;
-        let risky = (1.0 - caught) * lie_value + caught * (honest_value - self.cost(view));
+        let fine =
+            self.cost(view, Answer::Shown, false)
+                .min(self.cost(view, Answer::GaveIn, false));
+        let risky = (1.0 - caught) * lie_value + caught * (honest_value - fine);
         if risky > honest_value { lie } else { honest }
     }
 
@@ -208,10 +217,8 @@ impl Strategy for Mastermind {
     }
 
     fn shows_hand(&self, view: &StrategyView, _rng: &mut dyn Rng) -> bool {
-        let innocent = |p: &PublicPlay| p.player == view.player && p.legal == Some(true);
-        let shown = view.rules.settle(Answer::Shown, true);
-        let others = self.weights.rivalry / (view.num_players - 1) as f32;
-        let price = self.cost(view) - others * shown.challenger as f32;
-        view.trick.iter().any(innocent) && price >= self.weights.insight * view.hand.len() as f32
+        let own = view.trick.iter().find(|p| p.player == view.player);
+        let legal = own.and_then(|p| p.legal).unwrap_or(true);
+        self.cost(view, Answer::Shown, legal) <= self.cost(view, Answer::GaveIn, legal)
     }
 }

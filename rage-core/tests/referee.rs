@@ -312,7 +312,7 @@ impl Referee {
             (down.color, down.number) = (None, None);
             self.hands[target].push(card);
             self.gap = Some(place);
-            self.points(target, -10);
+            self.points(target, if show { -5 } else { -10 });
             self.points(challenger, 5);
         }
         self.settle();

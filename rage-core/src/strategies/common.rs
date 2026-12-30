@@ -445,22 +445,22 @@ fn doubt(void: f32, lies: f32) -> f32 {
 }
 
 /// How often to expect a lie from someone with this record. A suspicious play that
-/// nobody tested says nothing in their favor, and giving in says a lot against
-/// them without proving it.
+/// nobody tested says nothing in their favor, and giving in says something
+/// against them without proving it.
 fn dishonesty(seen: Reputation, stranger: f32) -> f32 {
     let (lies, honest) = (seen.proven_lies as f32, seen.proven_honest as f32);
     let gave_in = seen.gave_in as f32;
-    (lies + 0.8 * gave_in + 3.0 * stranger) / (lies + honest + gave_in + 3.0)
+    (lies + 0.6 * gave_in + 3.0 * stranger) / (lies + honest + gave_in + 3.0)
 }
 
 /// The chance of a lie at which a challenge breaks even, when each point of
 /// `rivalry` counts what an average opponent loses. `insight` is what seeing the
-/// hand of an honest player is worth.
+/// hand is worth.
 pub fn break_even(view: &StrategyView, rivalry: f32, insight: f32) -> f32 {
     let others = rivalry / (view.num_players - 1) as f32;
-    let right = view.rules.settle(Answer::GaveIn, false);
+    let right = view.rules.settle(Answer::Shown, false);
     let wrong = view.rules.settle(Answer::Shown, true);
-    let gain = right.challenger as f32 - others * right.player as f32;
+    let gain = right.challenger as f32 - others * right.player as f32 + insight;
     let loss = others * wrong.player as f32 - wrong.challenger as f32 - insight;
     loss.max(0.0) / (gain + loss.max(0.0))
 }

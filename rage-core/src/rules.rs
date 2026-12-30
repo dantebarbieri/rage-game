@@ -109,7 +109,8 @@ pub const SETTINGS: [Setting; 4] = [
                 id: "challenges",
                 name: "Challenges",
                 summary: "Any card can be played, and others may challenge it. A caught player \
-                          loses 10 points and the challenger gains 5. A wrong challenge costs 5.",
+                          loses 5 points, or 10 to keep the hand hidden, and the challenger \
+                          gains 5. A wrong challenge costs 5.",
             },
         ],
     },
@@ -355,7 +356,7 @@ impl Rules {
                 taken_back: false,
             },
             (Answer::Shown, false) => Settlement {
-                player: -10,
+                player: -5,
                 challenger: 5,
                 taken_back: true,
             },
@@ -465,7 +466,7 @@ mod tests {
             (outcome.player, outcome.challenger, outcome.taken_back)
         };
         assert_eq!(settle(Answer::Shown, true), (0, -5, false));
-        assert_eq!(settle(Answer::Shown, false), (-10, 5, true));
+        assert_eq!(settle(Answer::Shown, false), (-5, 5, true));
         assert_eq!(settle(Answer::GaveIn, true), (-10, 5, true));
         assert_eq!(settle(Answer::GaveIn, false), (-10, 5, true));
     }

@@ -52,7 +52,7 @@ fn now_secs() -> i64 {
         .unwrap_or(0)
 }
 
-/// Persisted seat — enough to rebuild a `PlayerSlot` after restart,
+/// Persisted seat, enough to rebuild a `PlayerSlot` after restart,
 /// including the session token so clients reconnect transparently.
 #[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct SeatRecord {

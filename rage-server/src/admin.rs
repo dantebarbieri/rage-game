@@ -1,6 +1,6 @@
 //! Container-local admin listener: the deploy "quiesce barrier".
 //!
-//! Bound to `127.0.0.1:9090` inside the container — never published — and
+//! Bound to `127.0.0.1:9090` inside the container, never published, and
 //! driven by the deploy script through `docker exec <svc> game-admin …`.
 //!
 //! - `POST /admin/quiesce {"ttl_secs": N}` (N ≤ 120, default 120) takes the
@@ -8,8 +8,8 @@
 //!   release, room creation gets 503 `updating` and every action commit
 //!   (human, bot, timeout) is refused with `paused`; timers freeze.
 //! - `POST /admin/release` lifts it and credits the pause to every timer.
-//! - `POST /admin/drain {"on": bool}` stops (or resumes) room creation —
-//!   lobby and matchmaking `CreateRoom` get `updating` — while live games
+//! - `POST /admin/drain {"on": bool}` stops (or resumes) room creation:
+//!   lobby and matchmaking `CreateRoom` get `updating`, while live games
 //!   play on. The old server is drained before a deploy's cutover.
 //! - `GET /admin/status` reports the current state.
 //!

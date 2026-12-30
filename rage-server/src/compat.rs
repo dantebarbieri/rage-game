@@ -39,7 +39,7 @@ impl CompatReport {
 
 /// Every `active` game is incompatible if its `rules_rev` differs from this
 /// engine's `ENGINE_REV` or replaying its log doesn't reproduce every stored
-/// `state_hash` — exactly the checks resume makes, so a game that passes
+/// `state_hash`, exactly the checks resume makes, so a game that passes
 /// here resumes after the deploy.
 pub fn check_compat(store: &Store) -> rusqlite::Result<CompatReport> {
     let records = store.active_games()?;

@@ -4,17 +4,17 @@
 //! Against the running server's container-local admin listener
 //! (`ADMIN_ADDR`, default 127.0.0.1:9090; see `rage_server::admin`):
 //!
-//! - `quiesce [--ttl SECS]` / `release` / `status` — the quiesce barrier.
-//! - `drain on|off` — stop (or resume) room creation; live games continue.
+//! - `quiesce [--ttl SECS]` / `release` / `status`: the quiesce barrier.
+//! - `drain on|off`: stop (or resume) room creation; live games continue.
 //!
 //! Against the store file, opened read-only (`--state-dir DIR`, else
-//! `STATE_DIR`), using *this* binary's engine — run them from the
+//! `STATE_DIR`), using *this* binary's engine. Run them from the
 //! candidate image:
 //!
-//! - `check-compat [--json]` — exits 1 and lists every `active` game whose
+//! - `check-compat [--json]`: exits 1 and lists every `active` game whose
 //!   `rules_rev` differs from this engine's or whose log doesn't replay to
 //!   its stored `state_hash`es (i.e. would not resume after the deploy).
-//! - `export-replays <dir>` — writes `<local_ref>.json` for every stored
+//! - `export-replays <dir>`: writes `<local_ref>.json` for every stored
 //!   replay bundle, plus a freshly built one for each `finished` game
 //!   missing one, for the frontend `replay-check`. Exits 1 if any finished
 //!   game's bundle could not be rebuilt.

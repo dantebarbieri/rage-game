@@ -48,7 +48,7 @@ const TABLE_SIZES: std::ops::RangeInclusive<usize> = 2..=8;
 #[derive(Parser)]
 #[command(about = "Calibrate Rage bot ratings")]
 struct Args {
-    #[arg(long, required_unless_present = "write_bots")]
+    #[arg(long, required_unless_present_any = ["write_bots", "check"])]
     out: Option<PathBuf>,
     /// Games for each fitting seed. Doubles until the seeds agree.
     #[arg(long, default_value_t = 16_000)]
@@ -62,6 +62,10 @@ struct Args {
     /// Copy the ratings from the calibration file into `bots.json`.
     #[arg(long)]
     write_bots: bool,
+    /// Only replay a few of the games of the committed calibration, to see
+    /// whether the bots still play the same.
+    #[arg(long)]
+    check: bool,
 }
 
 /// One finished game: the bot in each seat, and its place from 1. Equal totals
@@ -170,10 +174,7 @@ fn display(latent: f64) -> f64 {
 }
 
 fn calibrate(args: &Args) -> Result<CalibrationFile, Box<dyn std::error::Error>> {
-    let names: Vec<String> = strategies_for(&RuleOptions::default())
-        .iter()
-        .map(|s| s.name().to_string())
-        .collect();
+    let names = strategy_names();
     let pool = Pool {
         names: names.clone(),
         threads: args.threads,
@@ -431,8 +432,45 @@ fn golden(
 ) -> Result<String, Box<dyn std::error::Error>> {
     let outcomes = pool.play(included, GOLDEN_SEED, GOLDEN_GAMES);
     let fitted = fit(spec, &observations(&outcomes, param))?;
-    let digest = Sha256::digest(serde_json::to_vec(&(&outcomes, &fitted))?);
+    // Rounded, because the last digits of a fit differ between machines.
+    let estimates: Vec<String> = fitted
+        .estimates
+        .iter()
+        .map(|e| format!("{} {:.4}", e.id, e.latent))
+        .collect();
+    let digest = Sha256::digest(serde_json::to_vec(&(&outcomes, &estimates))?);
     Ok(digest.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// Whether the bots still play as they did for the committed calibration.
+fn check(threads: usize) -> Result<(), Box<dyn std::error::Error>> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let text = std::fs::read_to_string(root.join("calibration/standard.json"))?;
+    let file = calibration::check(&text)?;
+    let names = strategy_names();
+    let included: Vec<usize> = file
+        .spec
+        .parameters
+        .iter()
+        .map(|p| names.iter().position(|n| *n == p.id).ok_or("unknown bot"))
+        .collect::<Result<_, _>>()?;
+    let mut param = vec![None; names.len()];
+    for (p, &bot) in included.iter().enumerate() {
+        param[bot] = Some(p);
+    }
+    let pool = Pool { names, threads };
+    if golden(&pool, &included, &file.spec, &param)? != file.acceptance.golden_sha256 {
+        return Err("the bots play differently since they were rated: calibrate them again".into());
+    }
+    println!("The bots play as they did when they were rated.");
+    Ok(())
+}
+
+fn strategy_names() -> Vec<String> {
+    strategies_for(&RuleOptions::default())
+        .iter()
+        .map(|s| s.name().to_string())
+        .collect()
 }
 
 /// Tables for `docs/calibration.md`.
@@ -559,6 +597,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args = Args::parse();
     if args.write_bots {
         return write_bots();
+    }
+    if args.check {
+        return check(args.threads);
     }
     let out = args.out.as_ref().ok_or("--out is needed")?;
     let file = calibrate(&args)?;

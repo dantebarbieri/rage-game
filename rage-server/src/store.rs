@@ -37,9 +37,10 @@ pub const STATUS_UNRECOVERABLE: &str = "unrecoverable";
 pub const STATUS_ABANDONED: &str = "abandoned";
 
 /// Build identifier recorded alongside every game. Override at compile time
-/// with `RAGE_ENGINE_BUILD` (e.g. a git SHA) for sharper diagnostics.
+/// with `RAGE_ENGINE_BUILD`, which makes the committed bot ratings invalid.
 pub fn engine_build() -> String {
     option_env!("RAGE_ENGINE_BUILD")
+        .filter(|build| !build.is_empty())
         .unwrap_or(concat!("rage-server/", env!("CARGO_PKG_VERSION")))
         .to_string()
 }

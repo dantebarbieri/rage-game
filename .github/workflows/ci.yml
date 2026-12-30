@@ -32,8 +32,12 @@ jobs:
         run: cargo fmt --all --check
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Clippy, with the feature for browser tests
+        run: cargo clippy --package rage-server --all-targets --all-features -- -D warnings
       - name: Test
         run: cargo test --workspace
+      - name: The bots still play as they did when they were rated
+        run: cargo run --release --package rage-server --bin rage-calibrate -- --check
 
   wasm:
     runs-on: ubuntu-latest
@@ -46,3 +50,30 @@ jobs:
       - name: Install wasm-pack
         run: curl -fsSL https://rustwasm.github.io/wasm-pack/installer/init.sh | sh
       - run: wasm-pack build rage-wasm --target web
+
+  images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f docker/backend.Dockerfile -t rage-server .
+      - name: The server cannot be told what to deal
+        run: |
+          docker run --rm rage-server grep -q RAGE_PORT /usr/local/bin/rage-server
+          ! docker run --rm rage-server grep -q FIXED_DEAL /usr/local/bin/rage-server
+      - name: Start the server
+        run: |
+          docker compose up -d --no-build --wait backend
+          docker compose exec -T backend game-admin status
+          docker compose exec -T backend game-admin check-compat
+          docker compose exec -T backend bash -c \
+            'exec 3<>/dev/tcp/127.0.0.1/8080; printf "GET /api/meta HTTP/1.0\r\n\r\n" >&3; cat <&3' \
+            | grep engine_rev
+      # Drop the condition once the page is here.
+      - name: Build the page and start both
+        if: hashFiles('frontend/package.json') != ''
+        run: |
+          docker build -f docker/frontend.Dockerfile -t rage-frontend .
+          docker compose up -d --no-build --wait
+          curl -fsS http://localhost:8080/api/meta
+          curl -fsSI http://localhost:8080/replay/some-game | grep -i 'cache-control: no-cache'
+          curl -fsSI http://localhost:8080/sw.js | grep -i 'cache-control: no-cache'

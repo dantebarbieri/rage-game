@@ -467,8 +467,8 @@ state: each `GameState` is the truth when it is sent. What it does is wait befor
 | A challenge has just been settled | 2.5 seconds |
 | A person may still challenge the newest play | 3 seconds |
 
-The last one happens only with Challenges. It ends early once every person who could challenge
-has passed. A bot's own challenge waits just as long, so people get the first chance. In the
+The last one happens only with Challenges. In the challenge window it ends early once every
+person who could challenge has passed. A bot's own challenge waits just as long, so people get the first chance. In the
 challenge window bots pass or challenge after the same wait.
 
 **A finished trick.** When the last card is settled the state jumps straight to the next trick:

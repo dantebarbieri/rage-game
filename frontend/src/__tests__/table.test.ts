@@ -138,7 +138,7 @@ test('the order shown while bidding is the order of play', () => {
     }
     if (view.tricks.length === 1 && view.trick.length === 0) {
       const order = view.tricks[0].plays.map((p) => p.player);
-      expect(order.map((player) => said[player])).toEqual(['Starts', '2nd', '3rd', 'Last']);
+      expect(order.map((player) => said[player])).toEqual(['Starts', 'Plays 2nd', 'Plays 3rd', 'Plays last']);
       expect(mine).toBe(words[order.indexOf(1)]);
       seen.add(order.indexOf(1));
     }

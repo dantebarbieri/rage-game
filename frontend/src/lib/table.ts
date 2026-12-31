@@ -34,10 +34,10 @@ export function yourPlace(view: GameView): string {
   return at > 2 && at === players - 1 ? 'You play second to last' : `You play ${ordinal(at)}`;
 }
 
-/** The same for a seat, in one word. */
+/** The same for a seat. */
 export function placeWord(view: GameView, player: number): string {
   const at = place(view, player);
-  return at === 1 ? 'Starts' : at === view.player_names.length ? 'Last' : ordinal(at);
+  return at === 1 ? 'Starts' : `Plays ${at === view.player_names.length ? 'last' : ordinal(at)}`;
 }
 
 const ordinal = (n: number) => `${n}${['th', 'st', 'nd', 'rd'][n] ?? 'th'}`;

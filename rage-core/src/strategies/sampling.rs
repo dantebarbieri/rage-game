@@ -50,8 +50,9 @@ pub struct Dealer {
     /// Stock cards everyone has seen, next first.
     stock_known: Vec<u8>,
     voids: Vec<[Void; NUM_COLORS]>,
-    /// What each card is worth in a bid.
-    worth: [f32; 112],
+    /// What each card is worth in a bid, to most players and to whoever starts.
+    worth: [[f32; 112]; 2],
+    starter: usize,
     /// Expected tricks of each hand as it was dealt.
     expected: [f32; MAX_PLAYERS],
     bids: Vec<Option<usize>>,
@@ -75,14 +76,19 @@ impl Dealer {
             112 - 1 - view.num_players * view.hand_size,
         );
         let trump = first_trump(view);
-        let mut worth = [0.0; 112];
-        for (id, worth) in worth.iter_mut().enumerate() {
+        let starter = view.starter();
+        let mut worth = [[0.0; 112]; 2];
+        for id in 0..112 {
             // Weigh the card as part of a full hand.
             let id = id as u8;
             let mut hand = bit(id);
             let fillers = ids(ACTIONS & !WILDS & !bit(id)).take(view.hand_size - 1);
             fillers.for_each(|filler| hand |= bit(filler));
-            *worth = start.estimate(hand, trump);
+            let plain = start.estimate(hand, trump, false);
+            // Only the best card gains from being led, which is one of many.
+            let gain = start.estimate(hand, trump, true) - plain;
+            worth[0][usize::from(id)] = plain;
+            worth[1][usize::from(id)] = plain + gain * 2.0 / (view.hand_size + 1) as f32;
         }
         let mut seen = reading.seen;
         let mut fixed = [0; MAX_PLAYERS];
@@ -99,10 +105,12 @@ impl Dealer {
         fixed[view.player] = reading.hand;
         for play in view.tricks.iter().flat_map(|t| &t.plays).chain(view.trick) {
             if let Some(card) = play.card {
+                let worth = &worth[usize::from(play.player == starter)];
                 expected[play.player] += worth[usize::from(id_in(Cards::MAX, card))];
             }
         }
         for (player, &cards) in fixed.iter().enumerate() {
+            let worth = &worth[usize::from(player == starter)];
             expected[player] += ids(cards).map(|id| worth[usize::from(id)]).sum::<f32>();
         }
         let mut dealer = Dealer {
@@ -117,6 +125,7 @@ impl Dealer {
                 .collect(),
             voids: view.voids(),
             worth,
+            starter,
             expected,
             bids: view.bids.to_vec(),
             me: view.player,
@@ -130,13 +139,18 @@ impl Dealer {
             let other = dealer.quick.below(at + 1);
             dealer.cards.swap(at, other);
         }
-        for (&card, &owner) in dealer.cards.iter().zip(&dealer.owners) {
+        for at in 0..dealer.cards.len() {
+            let (card, owner) = (dealer.cards[at], dealer.owners[at]);
             if owner != STOCK {
-                dealer.expected[owner] += dealer.worth[usize::from(card)];
+                dealer.expected[owner] += dealer.worth(card, owner);
             }
         }
         dealer.mix(30 * view.num_players);
         dealer
+    }
+
+    fn worth(&self, card: u8, owner: usize) -> f32 {
+        self.worth[usize::from(owner == self.starter)][usize::from(card)]
     }
 
     fn void_cost(&self, card: u8, owner: usize) -> f32 {
@@ -176,14 +190,15 @@ impl Dealer {
                 continue;
             }
             let (x, y) = (self.cards[a], self.cards[b]);
-            let gain = self.worth[usize::from(y)] - self.worth[usize::from(x)];
+            let gain = self.worth(y, from) - self.worth(x, from);
+            let loss = self.worth(y, to) - self.worth(x, to);
             let expected = |owner: usize| self.expected.get(owner).copied().unwrap_or(0.0);
             let change = self.void_cost(y, from) + self.void_cost(x, to)
                 - self.void_cost(x, from)
                 - self.void_cost(y, to)
                 + self.bid_cost(from, expected(from) + gain)
                 - self.bid_cost(from, expected(from))
-                + self.bid_cost(to, expected(to) - gain)
+                + self.bid_cost(to, expected(to) - loss)
                 - self.bid_cost(to, expected(to));
             if change > 0.0 && self.quick.unit() * exp(change) > 1.0 {
                 continue;
@@ -191,7 +206,7 @@ impl Dealer {
             self.cards.swap(a, b);
             self.expected[from] += gain;
             if to != STOCK {
-                self.expected[to] -= gain;
+                self.expected[to] -= loss;
             }
         }
     }

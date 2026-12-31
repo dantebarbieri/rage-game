@@ -48,8 +48,7 @@ impl Strategy for Spoiler {
 
     fn choose_bid(&self, view: &StrategyView, _rng: &mut dyn Rng) -> usize {
         let reading = Reading::new(view);
-        let odds = reading.odds(view);
-        round_bid(odds.estimate(reading.hand, view.trump), view.hand_size)
+        round_bid(reading.estimate(view), view.hand_size)
     }
 
     fn choose_play(&self, view: &StrategyView, _rng: &mut dyn Rng) -> PlayChoice {

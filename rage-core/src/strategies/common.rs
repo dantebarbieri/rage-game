@@ -96,6 +96,9 @@ const MAX_HAND: usize = 10;
 #[derive(Debug, Clone)]
 pub struct Odds {
     chances: [[[Chance; 17]; 3]; MAX_HAND + 1],
+    others: usize,
+    /// The chance that a color is led in one of so many tricks.
+    led: [f32; MAX_HAND + 1],
 }
 
 fn power(base: f32, times: usize) -> f32 {
@@ -110,13 +113,13 @@ impl Odds {
             wins: 0.0,
         }; 17]; 3]; MAX_HAND + 1];
         let others = players - 1;
+        let led = std::array::from_fn(|tricks| 1.0 - power(1.0 - 1.0 / players as f32, tricks));
         for (size, by_class) in chances.iter_mut().enumerate().skip(1) {
             let pool = (stock + others * size) as f32;
             let held = size as f32 / pool;
             let color = (pool / 7.0) as usize;
             let void = power(1.0 - held, color);
             let ruffed = 0.5 * void * (1.0 - void);
-            let led = 1.0 - power(1.0 - 1.0 / players as f32, size);
             for class in [Class::Plain, Class::Trump, Class::Free] {
                 for (higher, chance) in by_class[class as usize].iter_mut().enumerate() {
                     let beaten = 0.86 * (1.0 - power(1.0 - held, higher));
@@ -131,13 +134,17 @@ impl Odds {
                         wins: if class == Class::Trump {
                             wins
                         } else {
-                            wins * led
+                            wins * led[size]
                         },
                     };
                 }
             }
         }
-        Odds { chances }
+        Odds {
+            chances,
+            others,
+            led,
+        }
     }
 
     fn chance(&self, size: usize, class: Class, higher: u32) -> Chance {
@@ -165,8 +172,32 @@ impl Odds {
     }
 
     /// Expected tricks from a whole hand before the first card.
-    pub fn estimate(&self, hand: Cards, trump: Option<Color>) -> f32 {
-        self.hand(hand, hand, trump).0 + 0.8 * (hand & WILDS).count_ones() as f32
+    ///
+    /// A card that is not trump needs its color led. Whoever starts leads their
+    /// best one for sure, and the others have one trick fewer for it to happen.
+    pub fn estimate(&self, hand: Cards, trump: Option<Color>, starts: bool) -> f32 {
+        let size = hand.count_ones() as usize;
+        let (mut trumps, mut plain, mut best) = (0.0, 0.0, 0.0f32);
+        for color in Color::ALL {
+            let mut mine = lane(hand, color);
+            let unseen = !mine;
+            let class = class(color, trump);
+            while mine != 0 {
+                let value = mine.trailing_zeros();
+                mine &= mine - 1;
+                let higher = (u32::from(unseen) >> (value + 1)).count_ones();
+                let wins = power(self.chance(size, class, higher).holds, self.others);
+                if class == Class::Trump {
+                    trumps += wins;
+                } else {
+                    plain += wins;
+                    best = best.max(wins);
+                }
+            }
+        }
+        let led = self.led[size - 1];
+        let first = if starts { (1.0 - led) * best } else { 0.0 };
+        trumps + led * plain + first + 0.8 * (hand & WILDS).count_ones() as f32
     }
 }
 
@@ -387,6 +418,12 @@ impl Reading {
         }
     }
 
+    /// Expected tricks from the hand, for a bid.
+    pub fn estimate(&self, view: &StrategyView) -> f32 {
+        self.odds(view)
+            .estimate(self.hand, view.trump, view.starter() == view.player)
+    }
+
     pub fn odds(&self, view: &StrategyView) -> Odds {
         Odds::new(view.num_players, self.stock)
     }
@@ -539,20 +576,47 @@ mod tests {
     fn higher_cards_have_better_odds() {
         for players in 2..=8 {
             let odds = Odds::new(players, 111 - players * 5);
-            let expected = |card: Card, trump| {
+            let expected = |card: Card, trump, starts| {
                 let mut hand = 0;
                 insert(&mut hand, card);
                 insert(&mut hand, Card::MAD);
-                odds.estimate(hand, trump)
+                odds.estimate(hand, trump, starts)
             };
-            for value in 1..=15 {
+            for (value, starts) in (1..=15).flat_map(|v| [(v, false), (v, true)]) {
                 let card = |v| Card::number(v, Color::Red);
+                let expected = |v, trump| expected(card(v), trump, starts);
                 for trump in [None, Some(Color::Red), Some(Color::Blue)] {
-                    assert!(expected(card(value), trump) >= expected(card(value - 1), trump));
+                    assert!(expected(value, trump) >= expected(value - 1, trump));
                 }
-                let red = expected(card(value), Some(Color::Red));
-                assert!(red > expected(card(value), Some(Color::Blue)));
+                assert!(expected(value, Some(Color::Red)) > expected(value, Some(Color::Blue)));
             }
+        }
+    }
+
+    #[test]
+    fn starting_helps_every_card_but_trump() {
+        for players in 2..=8 {
+            for size in 1..=MAX_HAND {
+                let odds = Odds::new(players, 111 - players * size);
+                let mut hand = ids(ACTIONS & !WILDS)
+                    .take(size - 1)
+                    .fold(0, |hand, id| hand | bit(id));
+                insert(&mut hand, Card::number(15, Color::Red));
+                for trump in [None, Some(Color::Blue)] {
+                    let gain = odds.estimate(hand, trump, true) - odds.estimate(hand, trump, false);
+                    assert!(gain > 0.0);
+                }
+                let red = Some(Color::Red);
+                assert_eq!(
+                    odds.estimate(hand, red, true),
+                    odds.estimate(hand, red, false)
+                );
+            }
+            // With one card each, only the first card decides what color counts.
+            let odds = Odds::new(players, 111 - players);
+            let mut hand = 0;
+            insert(&mut hand, Card::number(15, Color::Red));
+            assert_eq!(odds.estimate(hand, Some(Color::Blue), false), 0.0);
         }
     }
 

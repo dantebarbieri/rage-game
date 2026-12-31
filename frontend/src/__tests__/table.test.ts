@@ -5,7 +5,7 @@ import { handLayout, minSeatHeight, seatGrid } from '@/lib/board-size';
 import { parseCard, sortHand } from '@/lib/cards';
 import { caughtCost } from '@/lib/challenge-values';
 import { gameInfo, loadEngine, LocalGame, ruleInfo } from '@/lib/engine';
-import { newsBetween, possessive, seatOrder, shownHands, shownTrick, standing, verdict, whyNot } from '@/lib/table';
+import { newsBetween, placeWord, possessive, seatOrder, shownHands, shownTrick, standing, verdict, whyNot, yourPlace } from '@/lib/table';
 import type { GameView, PublicPlay, Seat } from '@/types';
 
 beforeAll(() => loadEngine(readFileSync('pkg/rage_wasm_bg.wasm')));
@@ -123,6 +123,30 @@ test('a finished trick can still be shown, with what it was worth', () => {
   const held = shownTrick(view, 0);
   expect(held).toMatchObject({ done: true, winner: view.tricks[0].winner });
   expect(held.plays).toHaveLength(3);
+});
+
+test('the order shown while bidding is the order of play', () => {
+  const words = ['You start', 'You play 2nd', 'You play second to last', 'You play last'];
+  const game = LocalGame.create(gameInfo().defaults, bots('Steady', 'Steady', 'Steady', 'Steady'), 4);
+  const seen = new Set<number>();
+  let said: string[] = [];
+  let mine = '';
+  for (const view of states(game, 1)) {
+    if (view.phase === 'bid') {
+      said = view.player_names.map((_, player) => placeWord(view, player));
+      mine = yourPlace(view);
+    }
+    if (view.tricks.length === 1 && view.trick.length === 0) {
+      const order = view.tricks[0].plays.map((p) => p.player);
+      expect(order.map((player) => said[player])).toEqual(['Starts', '2nd', '3rd', 'Last']);
+      expect(mine).toBe(words[order.indexOf(1)]);
+      seen.add(order.indexOf(1));
+    }
+  }
+  expect(seen.size).toBe(4);
+  const view = { viewer: 1, leader: 0, player_names: ['a', 'b', 'c'] } as unknown as GameView;
+  expect(yourPlace(view)).toBe('You play 2nd');
+  expect(yourPlace({ ...view, player_names: ['a', 'b'] })).toBe('You play last');
 });
 
 test('words', () => {

@@ -30,6 +30,7 @@ import {
   tricks,
   verdict,
   whyNot,
+  yourPlace,
   type News,
 } from '@/lib/table';
 import type { HeldTrick } from '@/lib/use-held-trick';
@@ -273,6 +274,25 @@ function Strip({
   );
 }
 
+/** Who starts, and when the viewer plays. A long name is cut before the words are. */
+function Order({ view, brief }: { view: GameView; brief?: boolean }) {
+  const { viewer, leader } = view;
+  const mine = viewer !== null && !brief && `${yourPlace(view)}.`;
+  if (viewer === leader) return mine && <b className="block">{mine}</b>;
+  const name = view.player_names[leader];
+  return (
+    <b className="flex whitespace-pre">
+      <span className="truncate" title={name}>
+        {name}
+      </span>
+      <span>
+        {' '}
+        starts. {mine}
+      </span>
+    </b>
+  );
+}
+
 /** The table, the hand and the scores: everything a game looks like, wherever it runs. */
 export function Board({
   view,
@@ -465,8 +485,17 @@ export function Board({
     }
     if (!mine) {
       const doing = phase === 'bid' ? 'is choosing a bid' : phase === 'replace' ? 'must play another card' : 'is choosing a card';
+      const waiting =
+        phase === 'bid' ? (
+          <>
+            <Order view={view} />
+            {noHand}
+          </>
+        ) : (
+          (noHand ?? 'Your turn comes when your place lights up.')
+        );
       return (
-        <Strip mine={false} title={current ? `${current} ${doing}` : 'One moment'} text={noHand ?? 'Your turn comes when your place lights up.'}>
+        <Strip mine={false} title={current ? `${current} ${doing}` : 'One moment'} text={waiting}>
           {clock}
         </Strip>
       );
@@ -474,14 +503,23 @@ export function Board({
     if (phase === 'bid') {
       const made = view.bids.filter((b) => b !== null);
       const sum = made.reduce((a, b) => a + b, 0);
+      const all = view.hand_size;
+      const progress = made.length
+        ? size.tight
+          ? `Others bid ${sum} so far, of ${all}.`
+          : `${tricks(all)} to win. The others bid ${sum} so far.`
+        : size.tight
+          ? `${tricks(all)} in this round.`
+          : `There ${all === 1 ? 'is 1 trick' : `are ${all} tricks`} in this round.`;
       return (
         <Strip
           mine
-          title={size.tight ? 'Your bid' : 'How many tricks will you win?'}
+          title={size.tight ? yourPlace(view) : 'How many tricks will you win?'}
           text={
-            made.length
-              ? `${tricks(view.hand_size)} to win. The others bid ${sum} so far.`
-              : `There ${view.hand_size === 1 ? 'is 1 trick' : `are ${view.hand_size} tricks`} in this round.`
+            <>
+              <Order view={view} brief={size.tight} />
+              {progress}
+            </>
           }
         >
           {clock}

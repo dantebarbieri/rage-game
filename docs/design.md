@@ -80,6 +80,12 @@ could go either way. Its weights came from a random search over about 100 settin
 raised exact bids with four Counters from 48% to about 55%. Once a bid is lost, it goes for
 points.
 
+**Who starts.** A card that is not trump can win only when its color is led. The player who
+starts leads their best such card for sure, and everyone else has one trick fewer in which it
+can happen. Every bid counts on that. It matters most in short rounds: with one card each and
+two players, whoever started used to hit their bid 42% of the time and the other 85%. Places
+after the first differ little from one another, so bids do not tell them apart.
+
 **Mastermind** deals the unseen cards so that they fit what is known: cards seen, colors a
 player was out of, and hands that suit each bid. A deal changes by random swaps, each kept as
 often as it makes the public facts more likely. It then plays each candidate card or bid out on
@@ -102,7 +108,8 @@ Floats use only plain arithmetic, so bots decide the same on a server and in any
 ## Measurements
 
 Apple M5 Max, engine revision 1. Intervals are 95%, and a tied win is split. Repeat them with
-the `arena` example in `rage-core`.
+the `arena` example in `rage-core`. The tables on habits in Challenges and on tuning
+Mastermind are from before bids counted on who starts.
 
 **Default settings**, 6,000 games per column with random lineups and seats. Win percentage,
 average score, and share of bids hit exactly. There are only seven bots here, so tables of
@@ -110,27 +117,27 @@ eight have one twice.
 
 | Bot | 2 players | 4 players | 8 players |
 |---|---|---|---|
-| Mastermind | 89.7 ± 1.4, 60, 54% | 52.7 ± 1.7, 61, 65% | 26.8 ± 1.0, 72, 77% |
-| Counter | 53.1 ± 2.3, 38, 40% | 26.4 ± 1.5, 45, 54% | 13.5 ± 0.8, 62, 70% |
-| Steady | 52.7 ± 2.3, 38, 40% | 25.8 ± 1.4, 45, 54% | 13.4 ± 0.8, 62, 70% |
-| Spoiler | 52.9 ± 2.3, 37, 40% | 24.3 ± 1.4, 44, 53% | 13.7 ± 0.8, 62, 70% |
-| Monk | 46.2 ± 2.4, 34, 39% | 29.4 ± 1.5, 48, 57% | 11.0 ± 0.7, 60, 70% |
-| Hothead | 43.5 ± 2.4, 32, 35% | 16.5 ± 1.3, 37, 48% | 9.2 ± 0.7, 57, 67% |
-| Random | 13.6 ± 1.6, 4, 20% | 0.2 ± 0.2, -8, 20% | 0.0 ± 0.0, -13, 20% |
+| Mastermind | 89.6 ± 1.5, 60, 54% | 50.2 ± 1.7, 60, 64% | 26.9 ± 1.0, 72, 76% |
+| Counter | 54.6 ± 2.3, 42, 43% | 28.2 ± 1.5, 46, 55% | 13.2 ± 0.8, 62, 70% |
+| Monk | 42.7 ± 2.4, 34, 39% | 27.1 ± 1.5, 47, 57% | 11.4 ± 0.7, 60, 70% |
+| Steady | 54.4 ± 2.3, 42, 43% | 26.2 ± 1.5, 46, 54% | 13.3 ± 0.8, 61, 70% |
+| Spoiler | 54.1 ± 2.3, 40, 42% | 25.5 ± 1.4, 46, 54% | 13.6 ± 0.8, 62, 70% |
+| Hothead | 43.9 ± 2.4, 36, 37% | 17.8 ± 1.3, 40, 50% | 9.3 ± 0.7, 56, 66% |
+| Random | 12.2 ± 1.5, 4, 20% | 0.3 ± 0.2, -8, 20% | 0.0 ± 0.0, -13, 20% |
 
 **Challenges**, the same. The last two columns are per game with four players.
 
 | Bot | 2 players | 4 players | 8 players | Lies, caught | Challenges, right |
 |---|---|---|---|---|---|
-| Mastermind | 94.4 ± 1.2 | 69.5 ± 1.7 | 39.7 ± 1.3 | 3.80, 0.15 | 1.22, 0.98 |
-| Fibber | 56.9 ± 2.6 | 29.2 ± 1.7 | 18.6 ± 1.0 | 2.44, 0.14 | 0.27, 0.25 |
-| Skeptic | 53.7 ± 2.6 | 24.4 ± 1.6 | 13.5 ± 0.9 | 0 | 1.18, 0.85 |
-| Spoiler | 50.7 ± 2.7 | 21.7 ± 1.5 | 8.8 ± 0.8 | 0 | 0.39, 0.31 |
-| Counter | 53.7 ± 2.7 | 21.5 ± 1.5 | 8.8 ± 0.8 | 0 | 0.25, 0.23 |
-| Monk | 43.7 ± 2.7 | 20.3 ± 1.5 | 5.9 ± 0.6 | 0 | 0 |
-| Steady | 52.7 ± 2.6 | 19.7 ± 1.5 | 6.9 ± 0.7 | 0 | 0 |
-| Hothead | 40.2 ± 2.7 | 18.6 ± 1.5 | 10.3 ± 0.8 | 0 | 1.95, 1.27 |
-| Random | 4.4 ± 1.1 | 0.0 ± 0.0 | 0.0 ± 0.0 | 11.11, 3.47 | 9.54, 0.23 |
+| Mastermind | 92.9 ± 1.4 | 67.5 ± 1.8 | 38.6 ± 1.3 | 3.82, 0.16 | 1.20, 0.97 |
+| Fibber | 57.5 ± 2.6 | 30.5 ± 1.7 | 19.9 ± 1.1 | 2.53, 0.15 | 0.26, 0.24 |
+| Skeptic | 55.0 ± 2.6 | 25.1 ± 1.6 | 13.2 ± 0.9 | 0 | 1.19, 0.85 |
+| Counter | 55.0 ± 2.6 | 22.1 ± 1.6 | 8.3 ± 0.7 | 0 | 0.25, 0.23 |
+| Spoiler | 51.1 ± 2.7 | 21.9 ± 1.6 | 8.9 ± 0.8 | 0 | 0.40, 0.32 |
+| Steady | 53.7 ± 2.6 | 19.9 ± 1.5 | 7.0 ± 0.7 | 0 | 0 |
+| Monk | 40.4 ± 2.7 | 19.4 ± 1.5 | 6.1 ± 0.6 | 0 | 0 |
+| Hothead | 41.0 ± 2.7 | 18.4 ± 1.5 | 10.5 ± 0.8 | 0 | 1.94, 1.26 |
+| Random | 3.6 ± 1.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 11.13, 3.47 | 9.63, 0.25 |
 
 ### Is every choice in Challenges a real one?
 
@@ -189,7 +196,7 @@ strong bot that never lies gives up 12 to 17 points a game unless it is watched.
 at the table: among players who challenge often, lying stops paying.
 
 **Other settings.** With Classic scoring, action cards at any time and a chosen trump, all
-together and with four players, Mastermind wins 57.5 ± 1.6 and Monk only 10.3 ± 1.0, because
+together and with four players, Mastermind wins 57.5 ± 1.6 and Monk only 9.4 ± 1.0, because
 an exact zero is worth half. The other bots except Random win 26% to 28%.
 
 **One bot changed.** One bot in a table of others, less the same deals with an ordinary bot in
@@ -197,14 +204,30 @@ its seat:
 
 | Change | Players | Points a game | Wins in 100 |
 |---|---|---|---|
-| Counter for Steady, among Steadys, 6,000 games | 2 | +0.2 ± 0.3 | +0.2 ± 0.6 |
-| | 4 | +0.7 ± 0.4 | +0.4 ± 0.9 |
-| | 7 | +0.8 ± 0.3 | +0.4 ± 0.7 |
-| Mastermind for Counter, among Counters, 2,000 to 3,000 games | 2 | +47.3 ± 1.4 | +40.8 ± 1.9 |
-| | 3 | +26.0 ± 1.5 | +32.6 ± 2.6 |
+| Counter for Steady, among Steadys, 6,000 games | 2 | +0.2 ± 0.3 | -0.1 ± 0.6 |
+| | 4 | +0.8 ± 0.4 | +0.3 ± 0.9 |
+| | 7 | +0.8 ± 0.3 | +0.8 ± 0.7 |
+| Mastermind for Counter, among Counters, 2,000 to 3,000 games | 2 | +42.6 ± 1.3 | +39.1 ± 1.9 |
+| | 3 | +23.5 ± 1.4 | +29.6 ± 2.6 |
 
 Counting cards alone is worth less than a point a game. Reading hands from bids and
 playing them out is what makes the difference.
+
+**Bids that know who starts.** One bot that counts on it when it bids among the same bots that do
+not, less the same deals without it. 40,000 games each, 1,500 for Mastermind among Counters.
+Points a game:
+
+| Players | Steady | Counter | Spoiler | Hothead | Monk | Mastermind |
+|---|---|---|---|---|---|---|
+| 2 | +3.4 ± 0.1 | +3.4 ± 0.1 | +3.3 ± 0.1 | +4.5 ± 0.1 | 0.0 ± 0.1 | +0.3 ± 1.1 |
+| 3 | +2.2 ± 0.1 | +2.2 ± 0.1 | +2.2 ± 0.1 | +3.7 ± 0.1 | 0.0 ± 0.1 | -0.1 ± 1.2 |
+| 4 | +1.5 ± 0.1 | +1.4 ± 0.1 | +1.3 ± 0.1 | +2.1 ± 0.1 | -0.2 ± 0.1 | -0.7 ± 1.0 |
+| 5 | +0.5 ± 0.1 | +0.4 ± 0.1 | +0.4 ± 0.1 | +0.7 ± 0.1 | -0.1 ± 0.1 | +0.5 ± 1.0 |
+| 6 to 8 | 0.0 to +0.1 | 0.0 | -0.1 to 0.0 | -0.2 to -0.1 | 0.0 | -0.4 to +0.5 |
+
+Counter's exact bids went from 44.1% to 46.8% with two players and from 54.6% to 55.6% with four.
+Monk bids so low that it seldom matters. Mastermind already played the round out from whoever
+starts.
 
 **Tuning Mastermind.** Against Counters, 4,000 games each, with 40,000 simulated cards unless
 stated. The version in use has 60,000 and counts the others' points in full (1).

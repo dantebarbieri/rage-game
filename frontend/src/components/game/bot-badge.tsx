@@ -61,6 +61,8 @@ export function BotBadge({
   const [open, setOpen] = useState(false);
   /** Opened on purpose, so it stays when the mouse goes. */
   const pinned = useRef(false);
+  /** Just closed under the mouse, which has to leave before it opens it again. */
+  const quiet = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const button = useRef<HTMLButtonElement>(null);
   const bubble = useRef<HTMLDivElement>(null);
@@ -74,12 +76,16 @@ export function BotBadge({
   };
   const hide = () => {
     stay();
+    quiet.current = true;
     setOpen(false);
   };
   const enter = (e: PointerEvent) => {
-    if (e.pointerType !== 'mouse') return;
-    if (open) stay();
-    else show(false);
+    quiet.current = false;
+    if (e.pointerType === 'mouse' && open) stay();
+  };
+  // A page that scrolls under a still mouse, or under where a finger was, is nobody pointing at anything.
+  const move = (e: PointerEvent) => {
+    if (e.pointerType === 'mouse' && !open && !quiet.current && (e.movementX || e.movementY)) show(false);
   };
   const leave = (e: PointerEvent) => {
     if (e.pointerType !== 'mouse' || pinned.current) return;
@@ -126,6 +132,7 @@ export function BotBadge({
             'relative touch:before:absolute touch:before:-inset-x-2 touch:before:-inset-y-4',
         )}
         onPointerEnter={enter}
+        onPointerMove={move}
         onPointerLeave={leave}
         onClick={(e) => {
           // The table under it skips an animation when tapped.

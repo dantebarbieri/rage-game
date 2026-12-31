@@ -99,6 +99,22 @@ test('a mouse opens it by being there, and a click keeps it', async ({ page, has
   await badge(page, 'Leo').hover();
   await expect(bubble(page)).toHaveCount(1);
   await expect(bubble(page)).toContainText('Hothead');
+  // Closed by a click, it stays closed while the mouse is still there.
+  await badge(page, 'Leo').click();
+  await badge(page, 'Leo').click();
+  await expect(bubble(page)).toHaveCount(0);
+  await badge(page, 'Leo').hover({ position: { x: 3, y: 12 } });
+  await page.waitForTimeout(300);
+  await expect(bubble(page)).toHaveCount(0);
+
+  // A badge that scrolls to a mouse that does not move stays shut too.
+  await page.goto('/play');
+  await page.setViewportSize({ width: 1000, height: 500 });
+  const box = (await badges(page).first().boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 - 150);
+  await page.evaluate(() => window.scrollBy({ top: 150, behavior: 'instant' }));
+  await page.waitForTimeout(500);
+  await expect(bubble(page)).toHaveCount(0);
 });
 
 test('Enter and Space open it, and the focus stays', async ({ page, hasTouch }) => {

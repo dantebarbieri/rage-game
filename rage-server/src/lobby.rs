@@ -213,6 +213,7 @@ impl Lobby {
             token.clone(),
             slot_account(account),
         );
+        room.name_bots();
         room.touch();
         room.room_changed();
         self.sessions

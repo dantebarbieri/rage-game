@@ -3,6 +3,7 @@ import { ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, Pause, Play } fro
 import { useNavigate } from 'react-router-dom';
 import { PlayingCard } from '@/components/cards/playing-card';
 import { TrickFacts } from '@/components/game/color-pill';
+import { BotTypes } from '@/components/game/bot-types';
 import { RoundResults, ScoreSheet } from '@/components/game/results';
 import { Seats } from '@/components/game/seats';
 import { ImportSave } from '@/components/import-save';
@@ -208,6 +209,7 @@ export function ReplayViewer({ text }: { text: string }) {
       <details className="rounded-lg border bg-card p-3 touch:py-0">
         <summary className="cursor-pointer font-medium touch:py-3">Scores so far</summary>
         <ScoreSheet view={view} />
+        <BotTypes names={view.player_names} strategies={seats.map((s) => s.strategy)} />
       </details>
     </div>
   );

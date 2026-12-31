@@ -384,6 +384,33 @@ async fn seats_move_and_bots_follow_the_rules() {
 }
 
 #[tokio::test]
+async fn bots_make_way_for_the_names_of_people() {
+    let lobby = lobby();
+    let (code, _, _) = lobby.create_room("LEO", 5, fair(), None).unwrap();
+    let room = lobby.get_room(&code).unwrap();
+    let names = |g: &rage_server::room::Room| -> Vec<String> {
+        g.players.iter().map(|p| p.name.clone()).collect()
+    };
+    {
+        let mut g = room.lock().await;
+        for slot in 1..4 {
+            g.configure_slot(slot, "Bot:Random").unwrap();
+        }
+        assert_eq!(names(&g), ["LEO", "Mia", "Zoe", "Max", ""]);
+        g.configure_slot(1, "Empty").unwrap();
+        g.configure_slot(2, "Bot:Counter").unwrap();
+        assert_eq!(names(&g), ["LEO", "", "Zoe", "Max", ""]);
+    }
+    lobby.join_room(&code, "zoe", None).await.unwrap();
+    assert_eq!(names(&*room.lock().await), ["LEO", "zoe", "Mia", "Max", ""]);
+    // Someone who was watching sits down.
+    lobby.spectate_room(&code, "Max", None).await.unwrap();
+    let mut g = room.lock().await;
+    g.take_slot(Role::Spectator(0), 4).unwrap();
+    assert_eq!(names(&g), ["LEO", "zoe", "Mia", "Eva", "Max"]);
+}
+
+#[tokio::test]
 async fn hosts_pass_on_and_empty_tables_are_cleared() {
     let lobby = lobby();
     let (code, _, _) = lobby.create_room("Alice", 2, fair(), None).unwrap();

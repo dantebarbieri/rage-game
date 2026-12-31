@@ -16,9 +16,11 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::accounts::{Accounts, GAME_ID};
+use crate::bot_names::{free_name, same_name};
 use crate::bundle;
 use crate::history::{self, HistoryInput};
 use crate::limits::clean_name;
+use crate::room::MAX_PLAYERS;
 use crate::store::{self, ActionRecord, FinishRecord, GameConfig, GameRoomRecord, SeatRecord};
 use crate::strategies;
 
@@ -143,7 +145,7 @@ pub fn verify(
     }
 
     let (started_at, ended_at) = clamp_times(&sub.started_at, &sub.ended_at, received);
-    let seats: Vec<SeatRecord> = rec
+    let mut seats: Vec<SeatRecord> = rec
         .seats
         .iter()
         .map(|s| SeatRecord {
@@ -161,6 +163,15 @@ pub fn verify(
             guest: false,
         })
         .collect();
+    // Locally the player may have been "You", so a bot could have their name.
+    if seats.len() <= MAX_PLAYERS {
+        for i in 0..seats.len() {
+            if i != sub.human_seat && same_name(&seats[i].name, &player.name) {
+                let taken: Vec<&str> = seats.iter().map(|s| s.name.as_str()).collect();
+                seats[i].name = free_name(&taken).to_string();
+            }
+        }
+    }
     let mut config = GameConfig {
         seed: rec.seed,
         rules,

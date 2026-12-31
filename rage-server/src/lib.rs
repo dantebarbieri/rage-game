@@ -9,6 +9,7 @@ compile_error!("`fixed-deal` makes every deal predictable. It is only for the br
 pub mod accounts;
 pub mod admin;
 pub mod blocking;
+pub mod bot_names;
 pub mod bundle;
 pub mod calibration;
 pub mod compat;

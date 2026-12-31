@@ -112,6 +112,7 @@ pub async fn handle_ws(ws: WebSocket, state: AppState, code: String) {
             && let Some(name) = clean_name(&player.name)
         {
             g.players[*i].name = name;
+            g.name_bots();
             g.room_changed();
         }
         (g.connect(role), g.subscribe())

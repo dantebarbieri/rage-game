@@ -119,6 +119,7 @@ export function GameBoard({ game, settings, onChange, ...rest }: GameBoardProps)
       <Board
         {...rest}
         view={view}
+        strategies={game.seats.map((s) => s.strategy)}
         held={held}
         settings={settings}
         act={(action) => run(() => game.act(action))}

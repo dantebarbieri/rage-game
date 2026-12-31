@@ -786,6 +786,52 @@ async fn queue_room_opens_with_accounts_once_everyone_joins() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn matched_bots_have_names_of_their_own() {
+    let env = Env::new().await;
+    let (state, addr) = spawn_state(env.lobby()).await;
+    let http = reqwest::Client::new();
+    let person = env.claims("mia");
+    let bot = env.accounts.bot_account("Counter").unwrap();
+    let event = create_room_event(
+        Uuid::new_v4(),
+        &[person.sub],
+        &[bot, bot, bot],
+        CASUAL,
+        false,
+        None,
+    );
+    queue::handle_event(&state, &env.accounts, event).await;
+    let code = acks(&env)[0].1["room_code"].as_str().unwrap().to_string();
+    let room = state.lobby.get_room(&code).unwrap();
+    let names = |g: &rage_server::room::Room| -> Vec<String> {
+        g.players.iter().map(|p| p.name.clone()).collect()
+    };
+    assert_eq!(
+        names(&*room.lock().await),
+        ["Player 1", "Mia", "Leo", "Zoe"]
+    );
+
+    // The person's real name arrives with them, before the game starts.
+    let token = env.fake.issuer.issue(&person);
+    let mut c = join_queue_seat(&http, addr, &code, &token).await;
+    let view = c.wait_for("GameState").await;
+    let table = ["mia", "Max", "Leo", "Zoe"];
+    assert_eq!(view["state"]["player_names"], json!(table));
+    {
+        let g = room.lock().await;
+        assert_eq!(names(&g), table);
+        for seat in &g.seat_records()[1..] {
+            assert_eq!(seat.bot_strategy.as_deref(), Some("Counter"));
+            assert_eq!(seat.account_id, Some(bot));
+        }
+    }
+    let restarted = env.lobby();
+    resume::restore_rooms(&restarted);
+    let room = restarted.get_room(&code).unwrap();
+    assert_eq!(names(&*room.lock().await), table);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn queue_room_closes_on_conflict_cancel_and_deadline() {
     let env = Env::new().await;
     let (state, _) = spawn_state(env.lobby()).await;
@@ -1238,6 +1284,24 @@ async fn local_game_is_verified_stored_and_reported() {
     assert_eq!(get(Some(&token)).await.unwrap().status(), 200);
     assert_eq!(get(Some(&other)).await.unwrap().status(), 404);
     assert_eq!(get(None).await.unwrap().status(), 404);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_local_bot_does_not_share_the_name_of_the_account() {
+    let env = Env::new().await;
+    let (_state, addr) = spawn_state(env.lobby()).await;
+    let token = env.fake.issuer.issue(&env.claims("Mia"));
+    let mut body = local_game_body(Uuid::new_v4(), 42);
+    body["record"]["seats"][1]["name"] = json!("Mia");
+    body["record"]["seats"][2]["name"] = json!("Leo");
+    let (status, res) = post_local(&reqwest::Client::new(), addr, Some(&token), &body).await;
+    assert_eq!(status, 200, "{res}");
+    env.deliver().await;
+    let local_ref = res["local_ref"].as_str().unwrap().parse().unwrap();
+    let h = env.fake.history(local_ref).unwrap();
+    let names: Vec<_> = h.seats.iter().map(|s| s.display_name.as_deref()).collect();
+    assert_eq!(names, [Some("Mia"), Some("Zoe"), Some("Leo")]);
+    assert_eq!(h.seats[1].bot.as_ref().unwrap().strategy, "Counter");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

@@ -35,6 +35,7 @@ import {
 import type { HeldTrick } from '@/lib/use-held-trick';
 import { cn } from '@/lib/utils';
 import type { CardCode, ChallengeValues, GameView, PlayChoice, PlayerAction } from '@/types';
+import { BotTypes } from './bot-types';
 import { CardsHelp } from './cards-help';
 import { TrickFacts } from './color-pill';
 import { Hand, SmallHand } from './hand';
@@ -74,6 +75,8 @@ export interface BoardProps {
   /** Shown under the final scores. */
   ending?: ReactNode;
   seatNotes?: (string | null)[];
+  /** The bot in each seat, or null for a person. */
+  strategies?: (string | null)[];
   /** Instructions for a lesson, which ends with the round. */
   coach?: (view: GameView) => ReactNode;
   lessonEnd?: (view: GameView) => ReactNode;
@@ -287,6 +290,7 @@ export function Board({
   between,
   ending,
   seatNotes,
+  strategies = [],
   coach,
   lessonEnd,
   noHand,
@@ -586,6 +590,7 @@ export function Board({
             <>
               <div className="rounded-lg bg-card p-3 text-card-foreground">
                 <ScoreSheet view={view} />
+                <BotTypes names={view.player_names} strategies={strategies} />
               </div>
               {phase === 'round_over' ? between : ending}
             </>
@@ -779,7 +784,12 @@ export function Board({
             <DialogDescription>{SHEETS[sheet ?? 'log'][1]}</DialogDescription>
           </DialogHeader>
           {sheet === 'log' && <Log view={view} />}
-          {sheet === 'scores' && <ScoreSheet view={view} />}
+          {sheet === 'scores' && (
+            <div className="min-w-0">
+              <ScoreSheet view={view} />
+              <BotTypes names={view.player_names} strategies={strategies} />
+            </div>
+          )}
           {sheet === 'options' && (
             <div className="space-y-5">
               {options}

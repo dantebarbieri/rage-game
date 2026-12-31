@@ -206,6 +206,8 @@ pub struct Room {
     /// Ledger key of the current (or last) game.
     pub local_ref: Option<String>,
     pub last_replay_ref: Option<String>,
+    /// The accounts that may see that replay. Anyone may if there are none.
+    replay_viewers: Vec<Uuid>,
     /// How the current game reports to accounts.
     pub ledger: Option<LedgerMode>,
     pub started_at: Option<i64>,
@@ -286,6 +288,7 @@ impl Room {
             action_log: Vec::new(),
             local_ref: None,
             last_replay_ref: None,
+            replay_viewers: Vec::new(),
             ledger: None,
             started_at: None,
             human_actions: 0,
@@ -363,8 +366,23 @@ impl Room {
                 Role::Seat(seat) => Some(seat),
                 Role::Spectator(_) => None,
             },
-            state: self.lobby_state(),
+            state: RoomLobbyState {
+                last_replay_ref: self.replay_for(role),
+                ..self.lobby_state()
+            },
         }
+    }
+
+    /// The last game's replay, if `role` may open it. The rule is that of
+    /// [`crate::history::replay_viewers`].
+    fn replay_for(&self, role: Role) -> Option<String> {
+        let account = match role {
+            Role::Seat(i) => self.players[i].account,
+            Role::Spectator(i) => self.spectators[i].account,
+        };
+        let allowed = self.replay_viewers.is_empty()
+            || account.is_some_and(|a| self.replay_viewers.contains(&a.id));
+        self.last_replay_ref.clone().filter(|_| allowed)
     }
 
     pub fn lobby_state(&self) -> RoomLobbyState {
@@ -959,6 +977,8 @@ impl Room {
         if game.is_over() {
             self.phase = RoomPhase::GameOver;
             self.last_replay_ref = self.local_ref.clone();
+            let accounts = self.players.iter().filter_map(|p| p.account);
+            self.replay_viewers = accounts.map(|a| a.id).collect();
             self.touch();
             self.room_changed();
         } else if self.ledger == Some(LedgerMode::Rated) {

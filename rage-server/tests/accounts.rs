@@ -31,7 +31,7 @@ use uuid::Uuid;
 
 const RATED: &str = "rage:ffa";
 const CASUAL: &str = "rage:casual";
-const ISSUER: &str = "https://accounts.danteb.com";
+const ISSUER: &str = "https://games.danteb.com";
 
 struct Env {
     dir: tempfile::TempDir,
@@ -555,6 +555,226 @@ async fn a_party_link_knows_an_account_but_not_a_borrowed_seat() {
         .await
         .unwrap();
     assert!(other != token && seat == Some(1));
+}
+
+/// Ask with exactly this `Authorization` header, or with none.
+async fn ask(
+    addr: SocketAddr,
+    path: &str,
+    header: Option<&str>,
+    body: Option<Value>,
+) -> (u16, Value) {
+    let http = reqwest::Client::new();
+    let url = format!("http://{addr}/api{path}");
+    let mut req = match body {
+        Some(body) => http.post(url).json(&body),
+        None => http.get(url),
+    };
+    if let Some(header) = header {
+        req = req.header("Authorization", header);
+    }
+    let res = req.send().await.unwrap();
+    let status = res.status().as_u16();
+    let text = res.text().await.unwrap();
+    let body = serde_json::from_str(&text).unwrap_or(Value::String(text));
+    (status, body)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_name_is_enough_for_a_casual_table() {
+    let env = Env::new().await;
+    let (state, addr) = spawn_state(env.lobby()).await;
+    let named = |name: &str| json!({ "player_name": name, "num_players": 3 });
+    let (status, room) = post(addr, "/rooms", named("Ann")).await;
+    assert_eq!(status, 200, "{room}");
+    let code = text(&room, "room_code");
+    let mut ann = Client::connect(addr, &code, &text(&room, "session_token")).await;
+    let join = format!("/rooms/{code}/join");
+    let (status, seat) = post(addr, &join, named("Bob")).await;
+    assert_eq!(status, 200, "{seat}");
+    let mut bob = Client::connect(addr, &code, &text(&seat, "session_token")).await;
+    let carol = env.fake.issuer.issue(&env.claims("Carol"));
+    let (_, seat) = ask(
+        addr,
+        &join,
+        Some(&format!("Bearer {carol}")),
+        Some(named("")),
+    )
+    .await;
+    let mut carol = Client::connect_as(addr, &code, &text(&seat, "session_token"), &carol).await;
+    let (status, _) = post(addr, &format!("/rooms/{code}/spectate"), named("Eve")).await;
+    assert_eq!(status, 200);
+
+    ann.send(json!({ "type": "StartGame" })).await;
+    let state_of_bob = bob.wait_for("GameState").await;
+    assert_eq!(
+        state_of_bob["state"]["player_names"],
+        json!(["Ann", "Bob", "Carol"])
+    );
+    carol.wait_for("GameState").await;
+    let g = state.lobby.get_room(&code).unwrap();
+    let g = g.lock().await;
+    assert_eq!(g.ledger, None, "not everyone has an account");
+    let known: Vec<bool> = g.players.iter().map(|p| p.account.is_some()).collect();
+    assert_eq!(known, [false, false, true]);
+    drop(g);
+
+    let party = format!("/party/{}", Uuid::new_v4());
+    let (status, seat) = post(addr, &party, named("Mom")).await;
+    assert_eq!((status, &seat["created"]), (200, &json!(true)));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_bad_sign_in_is_refused_and_does_not_become_a_name() {
+    let env = Env::new().await;
+    let (state, addr) = spawn_state(env.lobby()).await;
+    let body = json!({ "player_name": "Ann", "num_players": 2 });
+    let (_, room) = post(addr, "/rooms", body.clone()).await;
+    let code = text(&room, "room_code");
+    let mut old = env.claims("Ann");
+    old.iat -= 7200;
+    old.exp -= 7200;
+    let expired = format!("Bearer {}", env.fake.issuer.issue(&old));
+    let bare = env.fake.issuer.issue(&env.claims("Ann"));
+    let paths = [
+        "/rooms".to_string(),
+        format!("/rooms/{code}/join"),
+        format!("/rooms/{code}/spectate"),
+        format!("/party/{}", Uuid::new_v4()),
+    ];
+    for path in &paths {
+        for header in [
+            expired.as_str(),
+            "Bearer garbage",
+            "Bearer ",
+            "",
+            "Basic QTpC",
+            &bare,
+        ] {
+            let (status, _) = ask(addr, path, Some(header), Some(body.clone())).await;
+            assert_eq!(status, 401, "{path} {header:?}");
+        }
+    }
+    assert_eq!(state.lobby.rooms.len(), 1);
+    let room = state.lobby.get_room(&code).unwrap();
+    let room = room.lock().await;
+    assert!(room.spectators.is_empty() && !room.players[1].is_human());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn what_belongs_to_an_account_is_not_for_a_name() {
+    let env = Env::new().await;
+    let (state, addr) = spawn_state(env.lobby()).await;
+    let body = json!({ "player_name": "Alice", "num_players": 3 });
+
+    // A seat that was matched, whoever says it is theirs.
+    let alice = env.claims("Alice");
+    let humans = [alice.sub, Uuid::new_v4()];
+    let event = create_room_event(Uuid::new_v4(), &humans, &[], RATED, true, None);
+    queue::handle_event(&state, &env.accounts, event).await;
+    let code = text(&acks(&env)[0].1, "room_code");
+    let (status, why) = post(addr, &format!("/rooms/{code}/join"), body.clone()).await;
+    let reserved = json!("That table is reserved for matched players");
+    assert_eq!((status, why), (400, reserved));
+
+    // An account's seat: neither its session nor its name opens it.
+    let access = env.fake.issuer.issue(&alice);
+    let header = format!("Bearer {access}");
+    let (_, room) = ask(addr, "/rooms", Some(&header), Some(body.clone())).await;
+    let code = text(&room, "room_code");
+    let session = text(&room, "session_token");
+    let mut thief = Client::connect(addr, &code, &session).await;
+    assert_eq!(thief.closed().await, 1008);
+    assert!(thief.log.is_empty());
+    let (_, other) = post(addr, &format!("/rooms/{code}/join"), body).await;
+    assert_ne!(other["session_token"], room["session_token"]);
+    let mut owner = Client::connect_as(addr, &code, &session, &access).await;
+    owner.wait_for("RoomState").await;
+
+    assert_eq!(ask(addr, "/me/rooms", None, None).await.0, 401);
+    let game = local_game_body(Uuid::new_v4(), 7);
+    assert_eq!(post(addr, "/history/local", game).await.0, 401);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_replay_is_offered_only_to_those_who_may_see_it() {
+    let env = Env::new().await;
+    let lobby = env.lobby();
+    let (alice, _) = env.player("Alice");
+    let (carol, _) = env.player("Carol");
+    for with_account in [true, false] {
+        let (code, ..) = lobby
+            .create_room("Ann", 2, fair(), with_account.then_some(&alice))
+            .unwrap();
+        lobby.join_room(&code, "Bob", None).await.unwrap();
+        lobby.spectate_room(&code, "", Some(&carol)).await.unwrap();
+        let room = lobby.get_room(&code).unwrap();
+        room.lock().await.start_game(None).unwrap();
+        play_to_end(&room).await;
+        let g = room.lock().await;
+        assert!(g.last_replay_ref.is_some());
+        let offered = [Role::Seat(0), Role::Seat(1), Role::Spectator(0)].map(|role| {
+            let message = serde_json::to_value(g.room_message(role)).unwrap();
+            !message["state"]["last_replay_ref"].is_null()
+        });
+        assert_eq!(offered, [true, !with_account, !with_account]);
+    }
+}
+
+/// Until this server has heard from accounts, it cannot tell a good token from
+/// a bad one. Nobody loses anything over that.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn while_accounts_is_out_of_reach_players_are_told_to_try_again() {
+    let env = Env::new().await;
+    let lobby = env.lobby();
+    let (alice, token) = env.player("Alice");
+    let finished = casual(&lobby, fair(), Some(&alice), &["Counter"]).await;
+    play_to_end(&finished).await;
+    let replay = format!("/replays/{}", local_ref_of(&finished).await);
+    let (_state, addr) = spawn_state(lobby).await;
+    let header = format!("Bearer {token}");
+    let body = json!({ "player_name": "Ann", "num_players": 2 });
+    let (_, room) = ask(addr, "/rooms", Some(&header), Some(body.clone())).await;
+    let (code, session) = (text(&room, "room_code"), text(&room, "session_token"));
+
+    let verifier = env.accounts.client.verifier();
+    verifier.require_snapshot().unwrap();
+
+    let busy = (503, json!("accounts_unreachable"));
+    let join = format!("/rooms/{code}/join");
+    let unknown = format!("/replays/{}", Uuid::new_v4());
+    for (path, body) in [
+        ("/rooms", Some(body.clone())),
+        (&join, Some(body.clone())),
+        ("/me/rooms", None),
+        (&replay, None),
+        (&unknown, None),
+    ] {
+        assert_eq!(ask(addr, path, Some(&header), body).await, busy, "{path}");
+    }
+    let game = local_game_body(Uuid::new_v4(), 7);
+    let (status, res) = ask(addr, "/history/local", Some(&header), Some(game)).await;
+    assert_eq!((status, &res["error"]), (503, &busy.1));
+    let mut ws = Client::connect_as(addr, &code, &session, &token).await;
+    assert_eq!(ws.closed().await, 1013);
+    let mut ws = Client::connect(addr, &code, &session).await;
+    assert_eq!(ws.closed().await, 1008, "no token at all");
+
+    // Names do as well as ever.
+    assert_eq!(post(addr, "/rooms", body).await.0, 200);
+
+    let snapshot = EventEnvelope {
+        seq: 2,
+        event: AccountsEvent::Snapshot {
+            revoked_sids: vec![],
+            suspended_accounts: vec![],
+            keys: env.fake.issuer.jwks(),
+        },
+    };
+    let applied = env.accounts.client.apply_event(snapshot, unix_now()).await;
+    applied.unwrap();
+    let mut ws = Client::connect_as(addr, &code, &session, &token).await;
+    ws.wait_for("RoomState").await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

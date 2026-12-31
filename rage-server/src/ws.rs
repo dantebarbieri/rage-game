@@ -36,6 +36,9 @@ pub const CLOSE_POLICY: u16 = 1008;
 /// "Service restart": tells clients to reconnect promptly. Their game will be
 /// waiting once the new process has resumed it.
 pub const CLOSE_SERVICE_RESTART: u16 = 1012;
+/// "Try again later": this server has to hear from accounts before it can check
+/// anyone's sign-in. That says nothing about the player.
+pub const CLOSE_TRY_AGAIN: u16 = 1013;
 /// The session or its room no longer exists. Reconnecting cannot help.
 pub const CLOSE_GONE: u16 = 4404;
 /// The same seat was opened in another tab or on another device.
@@ -89,6 +92,9 @@ async fn hello(
         Ok(player) if player.id == seat_account.id => Ok((session, room, Some((player, events)))),
         Ok(_) => Err((CLOSE_POLICY, "seat belongs to another account")),
         Err(AuthError::Revoked) => Err((REVOKED_CLOSE_CODE, "session revoked")),
+        Err(e) if token.is_some() && crate::try_again(&e) => {
+            Err((CLOSE_TRY_AGAIN, "accounts is reconnecting"))
+        }
         Err(_) => Err((CLOSE_POLICY, "sign-in required")),
     }
 }

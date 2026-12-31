@@ -149,7 +149,8 @@ pub struct RoomLobbyState {
     pub rules: RuleOptions,
     pub creator: usize,
     pub turn_timer_secs: Option<u64>,
-    /// Key of the last finished game, for `GET /api/replays/{ref}`.
+    /// Key of the last finished game, for `GET /api/replays/{ref}`. Left out for
+    /// someone who may not see it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_replay_ref: Option<String>,
     /// How the current or last game reports to accounts.
@@ -220,13 +221,14 @@ pub struct RoomInfoResponse {
 #[derive(Debug, Serialize)]
 pub struct MetaResponse {
     pub engine_rev: u32,
-    /// Present only when accounts are enabled; browsers sign in at `public_url`.
+    /// Present only when accounts are enabled.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub accounts: Option<AccountsMeta>,
 }
 
 #[derive(Debug, Serialize)]
 pub struct AccountsMeta {
+    /// Who issues the tokens. Browsers find accounts at `/accounts` on their own host.
     pub public_url: String,
     pub rated_pool: String,
     pub casual_pool: String,

@@ -22,8 +22,11 @@ the browser (`game_info` and `rule_info`).
 
 ## Endpoints
 
+On its host the page adds `/rage` to these paths, and the proxy removes it again.
+
 Everything marked *sign-in* accepts `Authorization: Bearer <game token>` from accounts. It is
-optional except where stated. A bad token gets 401.
+optional except where stated: without the header, people play by the name they give. Anything
+in it but a good token gets 401, so nobody loses their account without noticing.
 
 | Endpoint | Does |
 |---|---|
@@ -50,6 +53,7 @@ exception, see below.
 | 422 | The body is not what the endpoint takes |
 | 429 | Too many tries from this address |
 | 503 | The text is `updating`: a new version is about to start. Try again shortly |
+| 503 | The text is `accounts_unreachable`: tokens cannot be checked right now. That says nothing about the person, so try again shortly |
 
 ### `GET /api/meta`
 
@@ -57,7 +61,7 @@ exception, see below.
 {
   "engine_rev": 1,
   "accounts": {
-    "public_url": "https://accounts.danteb.com",
+    "public_url": "https://games.danteb.com",
     "rated_pool": "rage:ffa",
     "casual_pool": "rage:casual",
     "variant": "standard",
@@ -67,7 +71,8 @@ exception, see below.
 ```
 
 `accounts` is missing when the server has no accounts service. Then hide everything about
-signing in and matchmaking.
+signing in and matchmaking. `public_url` is who issues the tokens. The page does not need it, as
+accounts are at `/accounts` on its own host.
 
 ### Taking a seat
 
@@ -129,7 +134,8 @@ same link opens a new table.
 ### `GET /api/replays/{ref}`
 
 `ref` is `last_replay_ref` of the room. Only a game that has ended has a replay. If anyone in
-it was signed in, only the accounts of its players may see it, and anyone else gets 404.
+it was signed in, only the accounts of its players may see it, and anyone else gets 404. While
+tokens cannot be checked, everything that would be 404 is 503 for someone who sends one.
 
 ```json
 {
@@ -191,7 +197,7 @@ nothing else. Errors are `{"error": "..."}`:
 | 409 | `conflict` (same ID, another game) | No |
 | 422 | `invalid_record`, `unsupported_rules` | No |
 | 429 | `rate_limited` | Later |
-| 503 | `updating` | Shortly |
+| 503 | `updating`, `accounts_unreachable` | Shortly |
 
 ## The WebSocket
 
@@ -213,8 +219,9 @@ pings. A page may send `{"type": "Ping"}` to test the line and gets `{"type": "P
 
 | Code | Meaning | Reconnect? |
 |---|---|---|
-| 1008 | Bad first message, wrong or missing accounts token, or too many messages | Not by itself |
+| 1008 | Bad first message, wrong or missing accounts token, or too many messages | Once or twice with a new token |
 | 1012 | The server is restarting. The game goes on where it was | Yes, at once and then every few seconds |
+| 1013 | The accounts token cannot be checked right now | Yes, with growing pauses |
 | 4401 | The accounts session was revoked | After signing in |
 | 4404 | This seat or table is gone. A `Kicked` with the reason may come first | No |
 | 4409 | The same seat was opened in another tab or device | Only if the person asks |
@@ -259,7 +266,7 @@ Reconnect after any other close too, with growing pauses.
   as `"Steady"`, and is missing otherwise.
 - `forfeited`: they left a rated game, and a bot keeps the seat to the end. `player_type` says
   which one.
-- `last_replay_ref` appears when a game has ended.
+- `last_replay_ref` appears when a game has ended, but only for those who may see its replay.
 - `ledger` is `rated` or `casual` when the game is reported to accounts.
 - `queue` appears for a matched table: `waiting`, `starting` or `playing`.
 - `party` is the party link that opened the table.

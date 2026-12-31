@@ -10,6 +10,8 @@ export interface RuleOptions {
   scoring: 'miss_costs_five' | 'classic';
   action_cards: 'when_cannot_follow' | 'any_time';
   change_rage: 'flip' | 'choose';
+  /** Who wins a trick without a number card or a Wild. */
+  action_tricks: 'first_card' | 'nobody';
 }
 
 export interface Setting {
@@ -83,7 +85,8 @@ export interface PublicTrick {
   plays: PublicPlay[];
   led: Color | null;
   trump: Color | null;
-  winner: number;
+  /** Null if the cards were discarded. */
+  winner: number | null;
 }
 
 export interface PlayerResult {

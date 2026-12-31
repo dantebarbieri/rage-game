@@ -69,14 +69,22 @@ export function RoundResults({ view }: { view: GameView }) {
                 {result.bid === result.tricks && <Check aria-hidden className="size-4 text-made" strokeWidth={3.5} />}
                 {bidStory(result, false)}
               </p>
-              <ul className="mt-1 flex flex-wrap gap-x-3 text-sm text-table-muted">
+              <ul className="mt-2 flex flex-wrap gap-1.5 text-sm">
                 {parts(result).map((part) => (
-                  <li key={part.label}>
-                    {part.label} <span className="font-semibold tabular-nums">{change(part.points)}</span>
+                  <li key={part.label} className="flex overflow-hidden rounded-md bg-band whitespace-nowrap">
+                    <span className="px-2 py-0.5">{part.label}</span>{' '}
+                    <span
+                      className={cn(
+                        'px-2 py-0.5 font-bold tabular-nums',
+                        part.points < 0 ? 'bg-over text-white dark:text-[#2d0a10]' : 'bg-made text-white dark:text-[#10231a]',
+                      )}
+                    >
+                      {change(part.points)}
+                    </span>
                   </li>
                 ))}
               </ul>
-              <p className="mt-1 flex items-center gap-1 text-sm">
+              <p className="mt-2.5 flex items-center gap-1 border-t border-table-muted/30 pt-2 text-sm">
                 Total <span className="font-semibold tabular-nums">{view.totals[player]}</span>
                 {view.totals[player] === best && (
                   <>

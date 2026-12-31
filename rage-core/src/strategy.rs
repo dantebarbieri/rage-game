@@ -57,7 +57,8 @@ pub struct PublicTrick {
     pub led: Option<Color>,
     /// Trump when the trick was taken.
     pub trump: Option<Color>,
-    pub winner: usize,
+    /// `None` if the cards were discarded.
+    pub winner: Option<usize>,
 }
 
 /// What the whole table has seen of a player's honesty in this game.

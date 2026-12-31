@@ -12,8 +12,8 @@
 //! ```
 //!
 //! Values are the points of a challenge as `shown,gave_in,right,wrong`.
-//! Settings are `default`, or any of `challenges`, `classic`, `any_time` and
-//! `choose` joined by commas. A bot is a name, or `key=value,...` for a trial
+//! Settings are `default`, or any of `challenges`, `classic`, `any_time`,
+//! `choose` and `nobody` joined by commas. A bot is a name, or `key=value,...` for a trial
 //! Mastermind. The last columns count, for each game, illegal plays, those
 //! caught, challenges, those that were right, and innocent plays given up. Seats are shuffled in every game. Intervals are 95%, from the
 //! normal approximation over games.
@@ -26,7 +26,7 @@ use std::time::Instant;
 
 use chacha20::ChaCha12Rng;
 use rage_core::game::{Game, Phase, PlayerAction};
-use rage_core::rules::{ActionCards, ChangeRage, RuleOptions, Ruleset, Scoring};
+use rage_core::rules::{ActionCards, ActionTricks, ChangeRage, RuleOptions, Ruleset, Scoring};
 use rage_core::simulator::{GameStats, SeatStats, play_game};
 use rage_core::strategies::{Mastermind, strategies_for, strategy_by_name};
 use rage_core::strategy::Strategy;
@@ -42,6 +42,7 @@ fn settings(text: &str) -> RuleOptions {
             "classic" => options.scoring = Scoring::Classic,
             "any_time" => options.action_cards = ActionCards::AnyTime,
             "choose" => options.change_rage = ChangeRage::Choose,
+            "nobody" => options.action_tricks = ActionTricks::Nobody,
             _ => panic!("no such setting: {word}"),
         }
     }

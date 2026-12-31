@@ -1,5 +1,5 @@
 // The moments worth looking at, reached with real games.
-import { accusation, BOTS, CHALLENGES, CARELESS, main, moment, openSave, settings, suspicion, tapCard, YOU } from '../e2e/helpers.ts';
+import { accusation, BOTS, CHALLENGES, CARELESS, lastOfActions, main, moment, openSave, settings, suspicion, tapCard, YOU } from '../e2e/helpers.ts';
 
 const table = (n) => [YOU, ...BOTS.slice(0, n - 1)];
 const turn = (v) => v.phase === 'play' && v.current_player === 0;
@@ -51,7 +51,17 @@ const call = async (page, part) => {
   await (part ? colors.filter({ hasText: part }) : colors.filter({ hasNotText: /trump|led/ })).first().click();
 };
 
+const blank = (action_tricks) => async (page) => {
+  await open(page, () => lastOfActions({ action_tricks }, table(4)));
+  await page.locator('.hand-card[data-card=Out], .hand-card[data-card=Bonus], .hand-card[data-card=Mad], .hand-card[data-card=Change]').first().click({ position: { x: 12, y: 24 } });
+  await main(page, 'Play').click();
+  await page.getByRole('button', { name: 'Go on' }).waitFor();
+};
+
 export const SCENES = {
+  'blank-first': { run: blank('first_card') },
+  'blank-nobody': { run: blank('nobody') },
+  'bid-nobody': { run: (page) => open(page, () => moment({ action_tricks: 'nobody' }, table(4), (v) => v.phase === 'bid' && v.current_player === 0 && v.leader === 2)) },
   home: { run: goto('/'), full: true },
   setup: { run: goto('/play') },
   'setup-full': { run: async (page) => { await goto('/play')(page); await page.getByText('More options').click(); }, full: true },

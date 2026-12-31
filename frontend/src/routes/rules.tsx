@@ -48,7 +48,7 @@ const EXAMPLES: [bid: number, won: number, sum: string][] = [
 const QUESTIONS: [string, string][] = [
   ['Who goes first?', 'The first dealer is random. The player after the dealer bids first and starts the first trick. After that, whoever won the last trick starts the next.'],
   ['May I hold on to an action card?', 'Yes. You may play one when you have no number card of the led color. If you do have one, you must follow.'],
-  ['What if the first card is an action card?', 'Then no color is led yet. The next number card or Wild sets it. If nobody plays one, the first card wins the trick.'],
+  ['What if the first card is an action card?', 'Then no color is led yet. The next number card or Wild sets it. If nobody plays one, the first card wins the trick, unless you choose the setting where nobody does.'],
   ['Can two cards be equal?', 'No. If both Wilds are called the same color and High, the first is 16 and the second 17. In the same way Low is -1 and then -2.'],
   ['What if two players tie at the end?', 'They share the win.'],
 ];

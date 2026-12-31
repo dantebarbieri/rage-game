@@ -226,7 +226,8 @@ pub struct Seat<'a> {
     pub trick: TrickState,
     /// Players still to play after this one.
     pub later: usize,
-    pub empty_table: bool,
+    /// An action card played now wins if nothing but action cards follows.
+    pub first_card_wins: bool,
     pub bid: i32,
     pub won: i32,
 }
@@ -328,7 +329,7 @@ impl Seat<'_> {
                     _ => {}
                 }
                 // Only a trick of nothing but action cards goes to the first one.
-                if self.empty_table { 0.03 } else { 0.0 }
+                if self.first_card_wins { 0.03 } else { 0.0 }
             }
         };
         side += gift;
@@ -435,7 +436,7 @@ impl Reading {
             seen: self.seen,
             trick: self.trick,
             later: self.later,
-            empty_table: view.trick.is_empty(),
+            first_card_wins: view.trick.is_empty() && !view.rules.discards_action_tricks(),
             bid: view.bid() as i32,
             won: view.tricks_won[view.player] as i32,
         }

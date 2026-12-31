@@ -4,14 +4,17 @@
 use chacha20::ChaCha12Rng;
 use rand::RngExt;
 use rand::prelude::SliceRandom;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, Serializer};
 
 use crate::card::{Card, Color, standard_deck};
 use crate::error::{GameError, Result};
 use crate::history::{
     GameHistory, PlayRecord, PlayerResult, ReturnedCard, RoundHistory, TrickRecord,
 };
-use crate::rules::{Answer, ChallengeValues, End, Name, PlayChoice, RuleOptions, Rules};
+use crate::rules::{
+    ActionCards, ActionTricks, Answer, ChallengeValues, ChangeRage, End, Name, PlayChoice,
+    RuleOptions, Rules, Ruleset, Scoring,
+};
 use crate::seed::GameSeed;
 use crate::strategies::Steady;
 use crate::strategy::{
@@ -266,6 +269,7 @@ impl Round {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct GameSnapshot {
     pub engine_rev: u32,
+    #[serde(serialize_with = "rules_in_snapshot")]
     pub rules: RuleOptions,
     pub seed: GameSeed,
     pub action_count: u64,
@@ -287,6 +291,38 @@ pub struct GameSnapshot {
     pub tricks_won: Vec<usize>,
     pub challenge_points: Vec<i32>,
     pub totals: Vec<i32>,
+}
+
+/// Servers keep hashes of snapshots with their games. A setting that came later
+/// is left out while it has its default, so that older games keep theirs.
+fn rules_in_snapshot<S: Serializer>(
+    rules: &RuleOptions,
+    serializer: S,
+) -> std::result::Result<S::Ok, S::Error> {
+    #[derive(Serialize)]
+    struct InSnapshot {
+        ruleset: Ruleset,
+        scoring: Scoring,
+        action_cards: ActionCards,
+        change_rage: ChangeRage,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        action_tricks: Option<ActionTricks>,
+    }
+    let RuleOptions {
+        ruleset,
+        scoring,
+        action_cards,
+        change_rage,
+        action_tricks,
+    } = *rules;
+    InSnapshot {
+        ruleset,
+        scoring,
+        action_cards,
+        change_rage,
+        action_tricks: Some(action_tricks).filter(|&t| t != ActionTricks::default()),
+    }
+    .serialize(serializer)
 }
 
 /// What a Wild of this color would be.
@@ -731,16 +767,19 @@ impl Game {
         } else if !round.may_still_challenge().is_empty() {
             self.phase = Phase::ChallengeWindow;
         } else {
-            let winner = round.table.winner().expect("the trick has cards");
-            self.end_trick(winner);
+            self.end_trick();
         }
     }
 
-    fn end_trick(&mut self, winner: usize) {
+    fn end_trick(&mut self) {
         let round = &mut self.round;
-        round.tricks_won[winner] += 1;
-        round.bonus_won[winner] += usize::from(round.table.bonus);
-        round.mad_won[winner] += usize::from(round.table.mad);
+        let winner = self.rules.trick_winner(&round.table);
+        if let Some(winner) = winner {
+            round.tricks_won[winner] += 1;
+            round.bonus_won[winner] += usize::from(round.table.bonus);
+            round.mad_won[winner] += usize::from(round.table.mad);
+        }
+        let next = winner.unwrap_or(round.trick.leader);
         round.history.tricks.push(TrickRecord {
             leader: round.trick.leader,
             plays: std::mem::take(&mut round.trick.plays),
@@ -748,10 +787,10 @@ impl Game {
             trump: round.table.trump,
             winner,
         });
-        round.start_trick(winner);
-        self.current = winner;
+        round.start_trick(next);
+        self.current = next;
         self.phase = Phase::Play;
-        if round.hands[winner].is_empty() {
+        if round.hands[next].is_empty() {
             self.end_round();
         }
     }
@@ -1011,7 +1050,7 @@ impl Game {
             led: round.table.led,
             leader: round.trick.leader,
             trick: public_plays(&round.trick.plays, viewer),
-            winning: round.table.winner(),
+            winning: self.rules.trick_winner(&round.table),
             tricks: public_tricks(&round.history.tricks, viewer),
             choices: viewer.map(|v| self.choices(v)).unwrap_or_default(),
             wild_numbers: Color::ALL.map(|c| round.wild_numbers(c)).to_vec(),

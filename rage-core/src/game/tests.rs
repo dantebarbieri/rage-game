@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::card::parse_cards;
-use crate::rules::{ActionCards, CHALLENGE_VALUES, ChangeRage, Ruleset};
+use crate::rules::CHALLENGE_VALUES;
 use crate::strategies::strategies_for;
 
 const SHOWN: i32 = CHALLENGE_VALUES.shown;
@@ -184,7 +184,7 @@ fn fair_play_refuses_a_card_that_does_not_follow() {
     let view = game.view(None);
     assert_eq!((view.leader, view.tricks_won), (0, vec![1, 0, 0]));
     assert_eq!(view.mad_won, [1, 0, 0]);
-    assert_eq!(view.tricks[0].winner, 0);
+    assert_eq!(view.tricks[0].winner, Some(0));
     assert!(view.tricks[0].plays.iter().all(|p| !p.suspicious));
 }
 
@@ -205,7 +205,11 @@ fn a_change_turns_up_cards_until_a_number() {
     assert_eq!(view.stock_count, 1);
     play(&mut game, "4Y");
     let view = game.view(None);
-    assert_eq!(view.tricks[0].winner, 2, "the new trump counts at once");
+    assert_eq!(
+        view.tricks[0].winner,
+        Some(2),
+        "the new trump counts at once"
+    );
     assert_eq!(view.trump, Some(Color::Yellow), "and stays");
 }
 
@@ -224,17 +228,17 @@ fn an_out_lasts_for_the_round_until_a_change() {
     assert!(view.turned_up.is_empty(), "they go under the stock");
     assert_eq!(view.stock_count, 3);
     play(&mut game, "9B");
-    assert_eq!(game.view(None).tricks[0].winner, 0);
+    assert_eq!(game.view(None).tricks[0].winner, Some(0));
     assert_eq!(game.view(None).trump, None);
     play(&mut game, "8R");
     play(&mut game, "Mad");
     play(&mut game, "3B");
-    assert_eq!(game.view(None).tricks[1].winner, 0);
+    assert_eq!(game.view(None).tricks[1].winner, Some(0));
     play(&mut game, "1P");
     play(&mut game, "9G");
     play(&mut game, "Change");
     let last = game.history().rounds[0].tricks[2].clone();
-    assert_eq!((last.trump, last.winner), (Some(Color::Yellow), 0));
+    assert_eq!((last.trump, last.winner), (Some(Color::Yellow), Some(0)));
 }
 
 #[test]
@@ -266,7 +270,7 @@ fn a_chosen_trump_must_differ_from_the_present_one() {
     assert_eq!(game.view(None).stock_count, 1, "nothing is turned up");
     play(&mut game, "Change:blue");
     play(&mut game, "5B");
-    assert_eq!(game.view(None).tricks[0].winner, 2);
+    assert_eq!(game.view(None).tricks[0].winner, Some(2));
     play(&mut game, "6B");
     play(&mut game, "Out");
     // With no trump, any color is new.
@@ -301,7 +305,7 @@ fn a_wild_is_named_with_a_color_and_an_end() {
     assert_eq!(numbers_of(&game, Color::Blue), (-1, 16));
     play(&mut game, "Wild:red:high");
     let trick = &game.view(None).tricks[0];
-    assert_eq!(trick.winner, 2);
+    assert_eq!(trick.winner, Some(2));
     assert_eq!(trick.plays[2].named.unwrap().number, Some(17));
 }
 
@@ -317,7 +321,7 @@ fn leading_a_wild_sets_the_led_color() {
     );
     play(&mut game, "3R");
     play(&mut game, "9R");
-    assert_eq!(game.view(None).tricks[0].winner, 2);
+    assert_eq!(game.view(None).tricks[0].winner, Some(2));
 }
 
 #[test]
@@ -373,7 +377,11 @@ fn a_caught_player_pays_at_once_and_plays_another_card() {
     assert_eq!(refuse(&mut game, busy), GameError::NothingToChallenge);
     replace(&mut game, "3R");
     let view = game.view(None);
-    assert_eq!(view.tricks[0].winner, 2, "nothing is left to challenge");
+    assert_eq!(
+        view.tricks[0].winner,
+        Some(2),
+        "nothing is left to challenge"
+    );
     let play = &view.tricks[0].plays[1];
     assert_eq!(play.returned.unwrap().card.to_string(), "9G");
     assert_eq!((play.player, play.legal), (1, Some(true)));
@@ -423,7 +431,7 @@ fn a_wrong_challenge_costs_the_challenger_and_settles_the_play() {
     );
     assert_eq!(game.timeout_action(0).unwrap(), None);
     pass(&mut game, 1);
-    assert_eq!(game.view(None).tricks[0].winner, 1);
+    assert_eq!(game.view(None).tricks[0].winner, Some(1));
     assert_eq!(game.view(None).tricks[0].plays[2].legal, None);
 }
 
@@ -585,7 +593,7 @@ fn undoing_the_only_change_brings_the_old_trump_back() {
     replace(&mut game, "3R");
     pass(&mut game, 0);
     pass(&mut game, 1);
-    assert_eq!(game.view(None).tricks[0].winner, 2);
+    assert_eq!(game.view(None).tricks[0].winner, Some(2));
     // Played again, it turns up the same card.
     play(&mut game, "9Y");
     play(&mut game, "1G");
@@ -656,7 +664,7 @@ fn a_replacement_wild_goes_past_the_wilds_on_the_table() {
         replace(&mut game, &format!("Wild:red:{end}"));
         let trick = game.view(None).tricks[0].clone();
         assert_eq!(trick.plays[1].named.unwrap().number, Some(expected));
-        assert_eq!(trick.winner, winner);
+        assert_eq!(trick.winner, Some(winner));
     }
 }
 
@@ -769,4 +777,67 @@ fn views_and_bots_do_not_depend_on_hidden_cards() {
     assert!(checked > 5000, "{checked}");
     assert!(settled_later > 0);
     assert!(saw_hand > 100 && gave_in > 100, "{saw_hand} {gave_in}");
+}
+
+#[test]
+fn a_trick_of_action_cards_goes_to_the_first_or_is_discarded() {
+    let hands = ["Bonus 3R", "Out 4R", "Mad 5R"];
+    let mut usual = rig(RuleOptions::default(), Color::Blue, &hands, "1G");
+    let discard = RuleOptions {
+        action_tricks: ActionTricks::Nobody,
+        ..RuleOptions::default()
+    };
+    let mut house = rig(discard, Color::Blue, &hands, "1G");
+    for game in [&mut usual, &mut house] {
+        play(game, "Bonus");
+        play(game, "Out");
+    }
+    assert_eq!(usual.view(None).winning, Some(0));
+    assert_eq!(house.view(None).winning, None);
+    play(&mut usual, "Mad");
+    play(&mut house, "Mad");
+    let view = usual.view(None);
+    assert_eq!((view.tricks[0].winner, view.bonus_won[0]), (Some(0), 1));
+
+    let view = house.view(None);
+    assert_eq!(view.tricks[0].winner, None);
+    assert_eq!(view.tricks_won, [0, 0, 0]);
+    assert_eq!((view.bonus_won, view.mad_won), (vec![0; 3], vec![0; 3]));
+    // The Out still counts, and the same player leads again.
+    assert_eq!((view.trump, view.current_player), (None, Some(0)));
+    for card in ["3R", "4R", "5R"] {
+        play(&mut house, card);
+    }
+    assert_eq!(house.view(None).tricks_won, [0, 0, 1]);
+    assert_eq!(house.phase(), Phase::RoundOver);
+}
+
+#[test]
+fn a_round_can_end_with_a_discarded_trick() {
+    let discard = RuleOptions {
+        action_tricks: ActionTricks::Nobody,
+        ..RuleOptions::default()
+    };
+    let mut game = rig(discard, Color::Blue, &["Mad", "Bonus"], "1G");
+    play(&mut game, "Mad");
+    play(&mut game, "Bonus");
+    assert_eq!(game.phase(), Phase::RoundOver);
+    // Both bid zero.
+    assert_eq!(game.totals(), [10, 10]);
+}
+
+#[test]
+fn snapshots_mention_a_later_setting_only_when_it_is_changed() {
+    let names = vec!["x".to_string(); 2];
+    let rules = |options| {
+        let game = Game::new(options, names.clone(), 1).unwrap();
+        serde_json::to_string(&game.snapshot()).unwrap()
+    };
+    let usual = r#""rules":{"ruleset":"fair_play","scoring":"miss_costs_five","action_cards":"when_cannot_follow","change_rage":"flip"},"#;
+    assert!(rules(RuleOptions::default()).contains(usual));
+    let discard = RuleOptions {
+        action_tricks: ActionTricks::Nobody,
+        ..RuleOptions::default()
+    };
+    assert!(rules(discard).contains(r#""action_tricks":"nobody"},"#));
 }

@@ -21,6 +21,7 @@ import {
   listNames,
   nameOf,
   newsBetween,
+  oddEnding,
   playable,
   playAdvice,
   possessive,
@@ -28,6 +29,7 @@ import {
   shownTrick,
   standing,
   tricks,
+  tricksToWin,
   verdict,
   whyNot,
   yourPlace,
@@ -274,6 +276,8 @@ function Strip({
   );
 }
 
+const capital = (text: string) => text[0].toUpperCase() + text.slice(1);
+
 /** Who starts, and when the viewer plays. A long name is cut before the words are. */
 function Order({ view, brief }: { view: GameView; brief?: boolean }) {
   const { viewer, leader } = view;
@@ -414,8 +418,18 @@ export function Board({
   const strip = () => {
     if (holding) {
       const extra = [...Array(trick.bonus).fill('+5'), ...Array(trick.mad).fill('-5')].join(' and ');
-      const you = trick.winner === viewer;
-      const at = trick.winner!;
+      const why = oddEnding(trick);
+      const at = trick.winner;
+      if (at === null) {
+        return (
+          <Strip mine={false} title="Nobody wins the trick" text={`${why} ${nameOf(view, view.leader)} ${view.leader === viewer ? 'start' : 'starts'} again.`}>
+            <Button className={PLAY} onClick={held.skip}>
+              Go on
+            </Button>
+          </Strip>
+        );
+      }
+      const you = at === viewer;
       const bidWas = view.bids[at];
       const stand = bidWas === null ? null : standing(bidWas, view.tricks_won[at]);
       return (
@@ -424,6 +438,7 @@ export function Board({
           title={`${winner} ${you ? 'win' : 'wins'} the trick`}
           text={
             <>
+              {why && <b className="block">{why}</b>}
               {extra && `It comes with ${extra} points. `}
               {stand && `${you ? 'You have' : `${winner} has`} won ${view.tricks_won[at]} and bid ${bidWas}.`}
             </>
@@ -503,14 +518,14 @@ export function Board({
     if (phase === 'bid') {
       const made = view.bids.filter((b) => b !== null);
       const sum = made.reduce((a, b) => a + b, 0);
-      const all = view.hand_size;
+      const all = tricksToWin(view);
       const progress = made.length
         ? size.tight
-          ? `Others bid ${sum} so far, of ${all}.`
-          : `${tricks(all)} to win. The others bid ${sum} so far.`
+          ? `Others bid ${sum}${view.rules.action_tricks === 'nobody' ? '' : ' so far,'} of ${all.replace(/ tricks?/, '')}.`
+          : `${capital(all)} to win. The others bid ${sum} so far.`
         : size.tight
-          ? `${tricks(all)} in this round.`
-          : `There ${all === 1 ? 'is 1 trick' : `are ${all} tricks`} in this round.`;
+          ? `${capital(all)} in this round.`
+          : `There ${view.hand_size === 1 ? 'is' : 'are'} ${all} in this round.`;
       return (
         <Strip
           mine

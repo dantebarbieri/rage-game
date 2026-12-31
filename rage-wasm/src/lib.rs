@@ -499,7 +499,7 @@ mod tests {
     fn settings_decide_which_bots_are_offered() {
         let info = read(game_info());
         assert_eq!(info["defaults"]["ruleset"], "fair_play");
-        assert_eq!(info["settings"].as_array().unwrap().len(), 4);
+        assert_eq!(info["settings"].as_array().unwrap().len(), 5);
         let plain = read(rule_info("{}"));
         assert_eq!(plain["rules"], info["defaults"]);
         assert_eq!(plain["may_be_rated"], true);

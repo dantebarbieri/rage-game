@@ -378,13 +378,15 @@ impl<'a> Playout<'a> {
     }
 
     pub fn finish_trick(&mut self) {
-        let winner = self.trick.winner().unwrap_or(self.turn);
-        self.won[winner] += 1;
-        self.bonus[winner] += i32::from(self.trick.bonus) - i32::from(self.trick.mad);
+        let winner = self.rules.trick_winner(&self.trick);
+        if let Some(winner) = winner {
+            self.won[winner] += 1;
+            self.bonus[winner] += i32::from(self.trick.bonus) - i32::from(self.trick.mad);
+        }
         self.trick = TrickState::new(self.trick.trump);
         self.placed = 0;
-        self.leader = winner;
-        self.turn = winner;
+        self.leader = winner.unwrap_or(self.leader);
+        self.turn = self.leader;
     }
 
     pub fn quick_move(&self) -> Move {
@@ -395,7 +397,7 @@ impl<'a> Playout<'a> {
             seen: self.public | hand,
             trick: self.trick,
             later: self.players - 1 - self.placed,
-            empty_table: self.placed == 0,
+            first_card_wins: self.placed == 0 && !self.rules.discards_action_tricks(),
             bid: self.bids[self.turn],
             won: self.won[self.turn],
         };
@@ -489,7 +491,8 @@ mod tests {
     fn guesses_agree_with_everything_on_the_table() {
         let mut checked = 0;
         for players in [2, 4, 8] {
-            for options in [RuleOptions::all()[0], RuleOptions::all()[15]] {
+            for at in [0, 15, 31] {
+                let options = RuleOptions::all()[at];
                 let names = vec!["x".to_string(); players];
                 let mut game = Game::new(options, names, 5).unwrap();
                 while game.phase() != Phase::RoundOver {
@@ -506,7 +509,11 @@ mod tests {
                             if view.replacing.is_none() && view.trick.len() < view.num_players {
                                 playout.finish();
                                 let won: i32 = playout.won.iter().sum();
-                                assert_eq!(won as usize, view.hand_size);
+                                if view.rules.discards_action_tricks() {
+                                    assert!(won as usize <= view.hand_size);
+                                } else {
+                                    assert_eq!(won as usize, view.hand_size);
+                                }
                             }
                             checked += 1;
                         }

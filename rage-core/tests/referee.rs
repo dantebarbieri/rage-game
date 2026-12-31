@@ -43,6 +43,7 @@ struct Referee {
     classic: bool,
     any_time: bool,
     choose: bool,
+    discard: bool,
     hands: Vec<Vec<String>>,
     /// Every card of the stock in order. Cards put back under it are never
     /// reached, so a position is enough.
@@ -65,6 +66,8 @@ struct Referee {
     totals: Vec<i32>,
     dealer: usize,
     round: usize,
+    /// Tricks that nobody won.
+    discarded: usize,
 }
 
 struct Outcome {
@@ -88,6 +91,7 @@ impl Referee {
             classic: options["scoring"] == "classic",
             any_time: options["action_cards"] == "any_time",
             choose: options["change_rage"] == "choose",
+            discard: options["action_tricks"] == "nobody",
             hands: Vec::new(),
             stock: Vec::new(),
             at: 0,
@@ -105,6 +109,7 @@ impl Referee {
             totals: vec![0; players],
             dealer: game.view(None).dealer,
             round: 0,
+            discarded: 0,
         };
         referee.deal(game);
         referee
@@ -184,7 +189,10 @@ impl Referee {
                 winner = winner.or(hits.first().map(|d| d.player));
             }
         }
-        let first = self.trick.iter().find(|d| !d.card.is_empty());
+        let mut first = self.trick.iter().find(|d| !d.card.is_empty());
+        if self.discard {
+            first = None;
+        }
         Outcome {
             trump,
             at,
@@ -357,12 +365,16 @@ impl Referee {
             return;
         }
         let outcome = self.outcome();
-        let winner = outcome.winner.unwrap();
-        self.won[winner] += 1;
-        self.side[winner] += outcome.side;
+        assert!(self.discard || outcome.winner.is_some());
+        if let Some(winner) = outcome.winner {
+            self.won[winner] += 1;
+            self.side[winner] += outcome.side;
+            self.leader = winner;
+        } else {
+            self.discarded += 1;
+        }
         self.trump = outcome.trump;
         self.at = outcome.at;
-        self.leader = winner;
         self.trick.clear();
         self.passed.clear();
         if self.hands[0].is_empty() {
@@ -578,7 +590,7 @@ fn action(player: usize, way: &Way, replace: bool) -> PlayerAction {
 #[test]
 fn random_games_agree_with_the_referee() {
     let (mut illegal, mut replaced_wilds, mut two_wilds, mut lost_trump) = (0, 0, 0, 0);
-    let mut innocent = 0;
+    let (mut innocent, mut discarded) = (0, 0);
     for (number, options) in RuleOptions::all().into_iter().enumerate() {
         for players in 2..=8 {
             for repeat in 0..3 {
@@ -676,6 +688,7 @@ fn random_games_agree_with_the_referee() {
                     }
                 }
                 referee.agree(&game);
+                discarded += referee.discarded;
                 let best = referee.totals.iter().max().unwrap();
                 let winners: Vec<usize> = (0..players)
                     .filter(|&p| referee.totals[p] == *best)
@@ -689,6 +702,6 @@ fn random_games_agree_with_the_referee() {
     }
     let seen = (illegal, replaced_wilds, two_wilds, lost_trump, innocent);
     assert!(illegal > 1000 && replaced_wilds > 20, "{seen:?}");
-    assert!(innocent > 300, "{seen:?}");
+    assert!(innocent > 300 && discarded > 100, "{seen:?} {discarded}");
     assert!(two_wilds > 50 && lost_trump > 1000, "{seen:?}");
 }

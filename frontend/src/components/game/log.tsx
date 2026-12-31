@@ -1,5 +1,5 @@
 import { cardInText } from '@/lib/cards';
-import { describePlay, effect, nameOf, verdict } from '@/lib/table';
+import { describePlay, effect, nameOf, oddEnding, verdict } from '@/lib/table';
 import type { GameView, PublicPlay } from '@/types';
 
 function Play({ view, play }: { view: GameView; play: PublicPlay }) {
@@ -31,8 +31,13 @@ export function Log({ view }: { view: GameView }) {
         <li key={at}>
           <h3 className="text-base font-semibold">
             Trick {at + 1}
-            {trick.winner === null ? ', going on now' : `, won by ${trick.winner === view.viewer ? 'you' : view.player_names[trick.winner]}`}
+            {trick.open
+              ? ', going on now'
+              : trick.winner === null
+                ? ', won by nobody'
+                : `, won by ${trick.winner === view.viewer ? 'you' : view.player_names[trick.winner]}`}
           </h3>
+          {!trick.open && oddEnding(trick) && <p className="font-medium">{oddEnding(trick)}</p>}
           <ol className="mt-1 space-y-1">
             {trick.plays.map((play) => (
               <Play key={play.player} view={view} play={play} />

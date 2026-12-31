@@ -38,6 +38,7 @@ import {
 import type { HeldTrick } from '@/lib/use-held-trick';
 import { cn } from '@/lib/utils';
 import type { CardCode, ChallengeValues, GameView, PlayChoice, PlayerAction } from '@/types';
+import type { SeatBot } from './bot-badge';
 import { BotTypes } from './bot-types';
 import { CardsHelp } from './cards-help';
 import { TrickFacts } from './color-pill';
@@ -79,7 +80,7 @@ export interface BoardProps {
   ending?: ReactNode;
   seatNotes?: (string | null)[];
   /** The bot in each seat, or null for a person. */
-  strategies?: (string | null)[];
+  bots?: (SeatBot | null)[];
   /** Instructions for a lesson, which ends with the round. */
   coach?: (view: GameView) => ReactNode;
   lessonEnd?: (view: GameView) => ReactNode;
@@ -314,7 +315,7 @@ export function Board({
   between,
   ending,
   seatNotes,
-  strategies = [],
+  bots = [],
   coach,
   lessonEnd,
   noHand,
@@ -636,14 +637,13 @@ export function Board({
 
       {over ? (
         <div className="mx-auto w-full max-w-4xl flex-1 space-y-4">
-          <RoundResults view={view} />
+          <RoundResults view={view} bots={bots} />
           {coach ? (
             lessonEnd?.(view)
           ) : (
             <>
               <div className="rounded-lg bg-card p-3 text-card-foreground">
                 <ScoreSheet view={view} />
-                <BotTypes names={view.player_names} strategies={strategies} />
               </div>
               {phase === 'round_over' ? between : ending}
             </>
@@ -665,6 +665,7 @@ export function Board({
                 leaving={held.leaving}
                 travelMs={TRAVEL_MS[settings.speed]}
                 notes={seatNotes}
+                bots={bots}
                 challenges={holding ? [] : [...new Set(challenges.map((c) => c.target))]}
                 onChallenge={setAccusing}
                 seen={view.seen_hands.flatMap((cards, player) => (cards ? [player] : []))}
@@ -840,7 +841,7 @@ export function Board({
           {sheet === 'scores' && (
             <div className="min-w-0">
               <ScoreSheet view={view} />
-              <BotTypes names={view.player_names} strategies={strategies} />
+              <BotTypes view={view} bots={bots} />
             </div>
           )}
           {sheet === 'options' && (

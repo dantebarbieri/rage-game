@@ -2,6 +2,7 @@ import { NextBand } from '@/components/bars';
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Board } from '@/components/game/board';
+import type { SeatBot } from '@/components/game/bot-badge';
 import { GameOptions } from '@/components/game/game-options';
 import { Clock } from '@/components/online/clock';
 import { Lobby } from '@/components/online/lobby';
@@ -20,6 +21,7 @@ import {
   saveName,
   sessionFor,
   type MyRoom,
+  type LobbyPlayer,
   type RoomInfo,
   type RoomState,
   type SeatGrant,
@@ -347,6 +349,12 @@ function Seated({ code, session, onLost }: { code: string; session: string; onLo
   );
 }
 
+/** The bot that plays for a seat now, if any. */
+function botIn({ player_type: type, away, forfeited, stand_in }: LobbyPlayer): SeatBot | null {
+  if (type.kind === 'Bot') return { strategy: type.strategy, standsIn: forfeited ? 'left' : undefined };
+  return away ? { strategy: stand_in ?? null, standsIn: 'away' } : null;
+}
+
 /** A game that has been dealt. */
 function OnlineTable({
   code,
@@ -398,7 +406,7 @@ function OnlineTable({
         problem={problem}
         timed={game.deadline !== null}
         watching={seat?.forfeited}
-        strategies={room.players.map((p) => (p.player_type.kind === 'Bot' && !p.forfeited ? p.player_type.strategy : null))}
+        bots={room.players.map(botIn)}
         seatNotes={room.players.map((p) =>
           p.forfeited ? 'Left' : p.away ? 'Away' : p.player_type.kind === 'Human' && !p.connected ? 'Offline' : null,
         )}

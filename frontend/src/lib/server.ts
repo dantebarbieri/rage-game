@@ -61,6 +61,8 @@ export interface LobbyPlayer {
   connected: boolean;
   /** A bot is playing until this person returns. */
   away: boolean;
+  /** The bot that plays while they are away. Older servers leave it out. */
+  stand_in?: string;
   forfeited: boolean;
 }
 

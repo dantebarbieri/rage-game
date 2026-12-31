@@ -3,6 +3,7 @@ import { ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, Pause, Play } fro
 import { useNavigate } from 'react-router-dom';
 import { PlayingCard } from '@/components/cards/playing-card';
 import { TrickFacts } from '@/components/game/color-pill';
+import { BotBadge, botsOf, type SeatBot } from '@/components/game/bot-badge';
 import { BotTypes } from '@/components/game/bot-types';
 import { RoundResults, ScoreSheet } from '@/components/game/results';
 import { Seats } from '@/components/game/seats';
@@ -40,7 +41,7 @@ function describeMove(view: GameView, move: PlayerAction): string {
   }
 }
 
-function OpenHand({ frame, player, cards }: { frame: ReplayFrame; player: number; cards: string[] }) {
+function OpenHand({ frame, player, cards, bot }: { frame: ReplayFrame; player: number; cards: string[]; bot: SeatBot | null }) {
   const { view } = frame;
   const name = view.player_names[player];
   return (
@@ -48,15 +49,16 @@ function OpenHand({ frame, player, cards }: { frame: ReplayFrame; player: number
       aria-label={`${possessive(name)} hand`}
       className={`space-y-1.5 rounded-lg bg-seat p-2.5 ${view.current_player === player ? 'ring-3 ring-turn' : ''}`}
     >
-      <h2 className="text-sm font-semibold">
-        {name}
+      <div className="flex items-center gap-2">
+        <h2 className="min-w-0 text-sm font-semibold wrap-anywhere">{name}</h2>
+        {bot && <BotBadge name={name} bot={bot} rules={view.rules} />}
         {frame.illegal_returned.includes(player) && (
-          <span className="ml-2 rounded-full bg-band px-2 py-0.5 text-xs">The card taken back broke the rules</span>
+          <span className="rounded-full bg-band px-2 py-0.5 text-xs font-semibold">The card taken back broke the rules</span>
         )}
         {frame.illegal.includes(player) && (
-          <span className="ml-2 rounded-full bg-over px-2 py-0.5 text-xs text-white dark:text-[#2d0a10]">Broke the rules</span>
+          <span className="rounded-full bg-over px-2 py-0.5 text-xs font-semibold text-white dark:text-[#2d0a10]">Broke the rules</span>
         )}
-      </h2>
+      </div>
       <div className="flex min-h-14 items-start gap-1">
         {sortHand(cards).map((card, i) => (
           <PlayingCard key={i} card={parseCard(card)} className="min-w-0 shrink" style={{ width: 42 }} />
@@ -67,9 +69,11 @@ function OpenHand({ frame, player, cards }: { frame: ReplayFrame; player: number
   );
 }
 
-export function ReplayViewer({ text }: { text: string }) {
+/** `bots` has what a save leaves out: seats that a bot took over. */
+export function ReplayViewer({ text, bots: given }: { text: string; bots?: (SeatBot | null)[] }) {
   const replay = useMemo(() => new Replay(text), [text]);
   const { actions, rounds, seats, rules } = replay.info;
+  const bots = given ?? botsOf(seats);
   const [index, setIndex] = useState(0);
   const [viewer, setViewer] = useState<number | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -188,6 +192,7 @@ export function ReplayViewer({ text }: { text: string }) {
             view={view}
             trick={trick}
             leaving={false}
+            bots={bots}
             travelMs={0}
             challenges={[]}
             onChallenge={nothing}
@@ -199,17 +204,17 @@ export function ReplayViewer({ text }: { text: string }) {
         {isPlaying(view) ? (
           <div className="grid grid-cols-1 gap-2 lg:grid-cols-2">
             {hands.map(({ player, cards }) => (
-              <OpenHand key={player} frame={frame} player={player} cards={cards} />
+              <OpenHand key={player} frame={frame} player={player} cards={cards} bot={bots[player]} />
             ))}
           </div>
         ) : (
-          <RoundResults view={view} />
+          <RoundResults view={view} bots={bots} />
         )}
       </div>
       <details className="rounded-lg border bg-card p-3 touch:py-0">
         <summary className="cursor-pointer font-medium touch:py-3">Scores so far</summary>
         <ScoreSheet view={view} />
-        <BotTypes names={view.player_names} strategies={seats.map((s) => s.strategy)} />
+        <BotTypes view={view} bots={bots} />
       </details>
     </div>
   );

@@ -255,8 +255,10 @@ Reconnect after any other close too, with growing pauses.
   bot changes its name if a person with the same one sits down.
 - `creator` is the seat of the host. If the host is gone for ten seconds, someone else hosts.
 - `turn_timer_secs` is null when the turn timer is off.
-- `away`: a bot (Steady) plays for this person until they are back.
-- `forfeited`: they left a rated game, and a bot keeps the seat to the end.
+- `away`: a bot plays for this person until they are back. `stand_in` then says which one, such
+  as `"Steady"`, and is missing otherwise.
+- `forfeited`: they left a rated game, and a bot keeps the seat to the end. `player_type` says
+  which one.
 - `last_replay_ref` appears when a game has ended.
 - `ledger` is `rated` or `casual` when the game is reported to accounts.
 - `queue` appears for a matched table: `waiting`, `starting` or `playing`.

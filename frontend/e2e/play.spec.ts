@@ -58,6 +58,26 @@ for (const [name, rules, labels] of OTHERS) {
   });
 }
 
+test('whoever bids sees who starts and when they play', async ({ page }) => {
+  await settings(page, { speed: 'slow', wait: true });
+  for (const [leader, words, places] of [
+    [0, 'You start.', ['2nd', '3rd', 'Last', 'Starts']],
+    [2, 'Leo starts. You play second to last.', ['Last', 'Starts', '2nd', '3rd']],
+    [1, 'Mia starts. You play last.', ['Starts', '2nd', '3rd', 'Last']],
+  ] as const) {
+    await openSave(page, moment({}, [YOU, ...BOTS.slice(0, 3)], (v) => v.phase === 'bid' && v.current_player === 0 && v.leader === leader));
+    await expect(strip(page).getByRole('status')).toContainText(words);
+    await expect(page.locator('[data-part=place]')).toHaveText(places);
+    await axe(page, 'a bid');
+  }
+  // Those who wait for others to bid see it too.
+  await openSave(page, moment({}, [YOU, ...BOTS.slice(0, 3)], (v) => v.phase === 'bid' && v.current_player === 0 && v.leader === 0));
+  await expect(main(page, 'Bid')).toBeVisible();
+  expect(await step(page)).toBe(true);
+  await expect(strip(page)).toContainText('is choosing a bid');
+  await expect(strip(page)).toContainText('You start.');
+});
+
 test('a card that is not allowed says why, and two taps play one that is', async ({ page }) => {
   await settings(page, { speed: 'slow', wait: true });
   await openSave(

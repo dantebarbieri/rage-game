@@ -47,9 +47,13 @@ for (const players of [2, 4, 8]) {
     test.setTimeout(240_000);
     await settings(page, { speed: 'slow', wait: true });
     const seats = crowd.slice(0, players);
-    await openSave(page, moment({}, seats, (v) => v.phase === 'bid' && v.round === 0 && v.current_player === 0));
-    await page.getByRole('button', { name: 'Bid 10', exact: true }).click();
-    expect(await findings(page), 'bidding').toEqual([]);
+    // The viewer starts, the longest name does, or the viewer has the longest words.
+    for (const leader of new Set([0, Math.min(3, players - 1), Math.min(2, players - 1)])) {
+      await openSave(page, moment({}, seats, (v) => v.phase === 'bid' && v.round === 0 && v.current_player === 0 && v.leader === leader));
+      await expect(page.locator(`[data-seat="${leader}"] [data-part=place]`)).toHaveText('Starts');
+      await page.getByRole('button', { name: 'Bid 10', exact: true }).click();
+      expect(await findings(page), `bidding, ${leader} starts`).toEqual([]);
+    }
 
     const full = (hand: number) =>
       moment({}, seats, (v) => v.phase === 'play' && v.current_player === 0 && v.hand!.length === hand && v.trick.length === players - 1);

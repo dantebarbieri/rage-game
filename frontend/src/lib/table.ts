@@ -19,6 +19,28 @@ export const listNames = (names: string[]) =>
 
 export const nameOf = (view: GameView, player: number) => (player === view.viewer ? 'You' : view.player_names[player]);
 
+/** A player's place in the order of the first trick, from 1. */
+export const place = (view: GameView, player: number) => {
+  const players = view.player_names.length;
+  return ((player - view.leader + players) % players) + 1;
+};
+
+/** What the viewer does in the first trick, such as "You play 3rd". */
+export function yourPlace(view: GameView): string {
+  const players = view.player_names.length;
+  const at = place(view, view.viewer!);
+  if (at === 1) return 'You start';
+  if (at === players) return 'You play last';
+  return at > 2 && at === players - 1 ? 'You play second to last' : `You play ${ordinal(at)}`;
+}
+
+/** The same for a seat, in one word. */
+export function placeWord(view: GameView, player: number): string {
+  const at = place(view, player);
+  return at === 1 ? 'Starts' : at === view.player_names.length ? 'Last' : ordinal(at);
+}
+
+const ordinal = (n: number) => `${n}${['th', 'st', 'nd', 'rd'][n] ?? 'th'}`;
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 export const tricks = (n: number) => plural(n, 'trick');
 export const points = (n: number) => `${n} ${Math.abs(n) === 1 ? 'point' : 'points'}`;

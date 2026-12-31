@@ -4,7 +4,7 @@ import { PlayingCard } from '@/components/cards/playing-card';
 import { minSeatHeight, seatGrid, SEAT_TEXT } from '@/lib/board-size';
 import { calledWild, cardName, parseCard } from '@/lib/cards';
 import { flyFrom, prefersReducedMotion } from '@/lib/motion';
-import { isPlaying, possessive, seatOrder, standing, type ShownTrick } from '@/lib/table';
+import { isPlaying, placeWord, possessive, seatOrder, standing, type ShownTrick } from '@/lib/table';
 import { cn } from '@/lib/utils';
 import type { GameView } from '@/types';
 
@@ -100,6 +100,8 @@ export function Seats({
   const players = view.player_names.length;
   const { columns, card } = seatGrid(players, box.width || 374, box.height || 300);
   const bidding = view.phase === 'bid' && trick.plays.length === 0;
+  // Rows of 64 with 6 between them.
+  const bidHeight = Math.ceil(players / columns) * 70 - 6;
   const cards = useRef(new Map<number, HTMLElement>());
 
   // The viewer's card slides out of the hand.
@@ -136,7 +138,7 @@ export function Seats({
       ref={ref}
       data-part="seats"
       className="relative min-h-0 flex-1"
-      style={{ minHeight: bidding ? Math.ceil(players / columns) * 62 : minSeatHeight(players, box.width || 374) }}
+      style={{ minHeight: bidding ? bidHeight : minSeatHeight(players, box.width || 374) }}
     >
       <div className={cn('absolute inset-0 flex flex-col gap-2', !bidding && 'justify-center')} onClick={onSkip}>
         <ol
@@ -228,6 +230,17 @@ export function Seats({
                 ) : (
                   <Bid view={view} player={player} />
                 )}
+                {bidding && (
+                  <p
+                    data-part="place"
+                    className={cn(
+                      'rounded-full px-2 text-xs leading-4 font-bold',
+                      view.leader === player ? 'bg-table-foreground text-table' : 'text-table-muted',
+                    )}
+                  >
+                    {placeWord(view, player)}
+                  </p>
+                )}
                 {seen.includes(player) && (
                   <button
                     type="button"
@@ -247,7 +260,7 @@ export function Seats({
             );
           })}
         </ol>
-        {bidding && box.height - Math.ceil(players / columns) * 62 > 104 && children}
+        {bidding && box.height - bidHeight > 104 && children}
       </div>
     </div>
   );

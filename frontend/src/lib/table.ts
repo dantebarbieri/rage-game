@@ -72,6 +72,16 @@ export function shownTrick(view: GameView, held: number | null): ShownTrick {
   return { plays, led, trump, winner, done: !!old, bonus: count('Bonus'), mad: count('Mad') };
 }
 
+/** Why a finished trick went to its first card or to nobody, or null for any other trick. */
+export function oddEnding({ led, winner }: { led: Color | null; winner: number | null }): string | null {
+  if (led) return null;
+  return winner === null ? 'Only action cards, so they are discarded.' : 'Only action cards, so the first card wins.';
+}
+
+/** The tricks of the round: "10 tricks", or "at most 10 tricks" where some may be discarded. */
+export const tricksToWin = (view: GameView) =>
+  view.rules.action_tricks === 'nobody' ? `at most ${tricks(view.hand_size)}` : tricks(view.hand_size);
+
 /** Cards of the hand that may be played now. */
 export const playable = (view: GameView): Set<string> =>
   new Set(view.choices.filter((c) => c.legal).map((c) => c.card));

@@ -104,12 +104,15 @@ impl TrickState {
             .find_map(|color| self.best[color as usize].map(|best| (color, best)))
     }
 
-    /// Who would win if no more cards were played.
-    pub fn winner(&self) -> Option<usize> {
-        self.best()
-            .map(|(_, best)| best.player)
-            .or(self.first)
-            .map(usize::from)
+    /// Who has the highest card, if there is a number card or a Wild. Ask
+    /// [`Rules::trick_winner`](crate::rules::Rules::trick_winner) who wins.
+    pub fn highest(&self) -> Option<usize> {
+        self.best().map(|(_, best)| usize::from(best.player))
+    }
+
+    /// Who played the first card.
+    pub fn first(&self) -> Option<usize> {
+        self.first.map(usize::from)
     }
 
     /// Whether a card of this color and number would take the lead now.
@@ -125,6 +128,7 @@ impl TrickState {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::rules::{RuleOptions, Rules};
 
     /// Cards as `7R`, `Wild:blue:high` or `Change:green`.
     fn table(trump: Option<Color>, plays: &str) -> TrickState {
@@ -146,7 +150,7 @@ mod tests {
     }
 
     fn winner(trump: Option<Color>, plays: &str) -> usize {
-        table(trump, plays).winner().unwrap()
+        Rules::default().trick_winner(&table(trump, plays)).unwrap()
     }
 
     #[test]
@@ -210,6 +214,17 @@ mod tests {
     fn a_trick_of_action_cards_goes_to_the_first() {
         assert_eq!(winner(Some(Color::Red), "Mad Bonus Out Change:blue"), 0);
         assert_eq!(winner(Some(Color::Red), "Mad Wild:blue:low Out"), 1);
+    }
+
+    #[test]
+    fn a_trick_of_action_cards_can_go_to_nobody() {
+        let rules: Rules = RuleOptions::parse(r#"{"action_tricks":"nobody"}"#)
+            .unwrap()
+            .into();
+        let winner = |plays| rules.trick_winner(&table(Some(Color::Red), plays));
+        assert_eq!(winner("Mad Bonus Out Change:blue"), None);
+        assert_eq!(winner("Mad Wild:blue:low Out"), Some(1));
+        assert_eq!(winner("Mad Out 0G"), Some(2));
     }
 
     #[test]

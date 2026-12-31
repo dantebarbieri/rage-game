@@ -53,7 +53,7 @@ impl Strategy for Spoiler {
 
     fn choose_play(&self, view: &StrategyView, _rng: &mut dyn Rng) -> PlayChoice {
         let reading = Reading::new(view);
-        let worth = worth_to_leader(view, reading.trick.winner());
+        let worth = worth_to_leader(view, view.rules.trick_winner(&reading.trick));
         aim(view, &reading, &reading.odds(view), |seat, choice| {
             let takes = seat.outlook(reading.as_move(choice)).wins;
             let gift = match choice.card {

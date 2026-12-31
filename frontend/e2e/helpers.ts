@@ -19,6 +19,7 @@ const DEFAULTS: RuleOptions = {
   scoring: 'miss_costs_five',
   action_cards: 'when_cannot_follow',
   change_rage: 'flip',
+  action_tricks: 'first_card',
 };
 
 export const settings = (page: Page, options: object) =>
@@ -156,6 +157,20 @@ export function moment(
   }
   throw new Error('no game has such a moment');
 }
+
+/** Seat 0 can finish a trick in which only action cards were played, by playing one more. */
+export const lastOfActions = (rules: Partial<RuleOptions>, seats: TestSeat[]) =>
+  moment(
+    rules,
+    seats,
+    (v) =>
+      v.phase === 'play' &&
+      v.current_player === 0 &&
+      v.trick.length === seats.length - 1 &&
+      v.led === null &&
+      v.hand!.length > 1 &&
+      v.choices.some((c) => ['Out', 'Bonus', 'Mad', 'Change'].includes(c.card)),
+  );
 
 /** One who lies when it helps, and one who doubts. */
 export const LIARS: TestSeat[] = [

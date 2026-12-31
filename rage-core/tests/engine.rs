@@ -58,7 +58,7 @@ fn ten_rounds_from_ten_cards_to_one_and_the_deal_passes_left() {
         let won: usize = round.results.iter().map(|r| r.tricks).sum();
         assert_eq!(won, 10 - i);
         for pair in round.tricks.windows(2) {
-            assert_eq!(pair[0].winner, pair[1].leader);
+            assert_eq!(pair[0].winner, Some(pair[1].leader));
         }
         for (total, result) in totals.iter_mut().zip(&round.results) {
             *total += result.points;

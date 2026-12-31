@@ -5,7 +5,7 @@ import { handLayout, minSeatHeight, seatGrid } from '@/lib/board-size';
 import { parseCard, sortHand } from '@/lib/cards';
 import { caughtCost } from '@/lib/challenge-values';
 import { gameInfo, loadEngine, LocalGame, ruleInfo } from '@/lib/engine';
-import { newsBetween, placeWord, possessive, seatOrder, shownHands, shownTrick, standing, verdict, whyNot, yourPlace } from '@/lib/table';
+import { newsBetween, oddEnding, placeWord, possessive, seatOrder, shownHands, shownTrick, standing, verdict, whyNot, yourPlace } from '@/lib/table';
 import type { GameView, PublicPlay, Seat } from '@/types';
 
 beforeAll(() => loadEngine(readFileSync('pkg/rage_wasm_bg.wasm')));
@@ -147,6 +147,27 @@ test('the order shown while bidding is the order of play', () => {
   const view = { viewer: 1, leader: 0, player_names: ['a', 'b', 'c'] } as unknown as GameView;
   expect(yourPlace(view)).toBe('You play 2nd');
   expect(yourPlace({ ...view, player_names: ['a', 'b'] })).toBe('You play last');
+});
+
+test('a trick of action cards is explained, and can go to nobody', () => {
+  for (const action_tricks of ['first_card', 'nobody'] as const) {
+    let odd = 0;
+    for (let seed = 0; seed < 12; seed += 1) {
+      const game = LocalGame.create({ ...gameInfo().defaults, action_tricks }, bots('Steady', 'Counter'), seed);
+      for (const view of states(game, 0)) {
+        if (view.phase !== 'round_over' && view.phase !== 'game_over') continue;
+        for (const trick of view.tricks) {
+          const blank = trick.plays.every((p) => ['Out', 'Change', 'Bonus', 'Mad'].includes(p.card!));
+          expect(oddEnding(trick) !== null).toBe(blank);
+          if (blank) expect(trick.winner).toBe(action_tricks === 'nobody' ? null : trick.leader);
+          odd += Number(blank);
+        }
+        const won = view.tricks_won.reduce((a, b) => a + b, 0);
+        expect(won).toBe(view.tricks.filter((t) => t.winner !== null).length);
+      }
+    }
+    expect(odd).toBeGreaterThan(3);
+  }
 });
 
 test('words', () => {

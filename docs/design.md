@@ -7,7 +7,7 @@ its Clarifications say how open questions were settled.
 
 `rage-core` has one state machine, `Game`, for play, simulation, replay and online rooms.
 
-- **`RuleOptions`** holds the four settings. They are independent, each has a default, and
+- **`RuleOptions`** holds the five settings. They are independent, each has a default, and
   unknown names or values are refused. **`Rules`** answers what they allow. Nothing else looks
   at a setting.
 - **Every action names its player**, because challenges come out of turn. Only
@@ -24,6 +24,8 @@ its Clarifications say how open questions were settled.
   decision gets its own generator from the seed, action number and seat, so a resumed game
   continues identically. `GameHistory::verify` replays a history and compares everything.
 - **`ENGINE_REV`** must be raised when an old action log would replay differently.
+- **A new setting** is left out of `GameSnapshot` while it has its default. Servers store a hash
+  of the snapshot after every move, and games from before the setting must still match theirs.
 
 ### Working out a trick
 
@@ -39,7 +41,8 @@ that everyone may know the next cards of the stock. The view lists them (`stock_
 that nobody gains by a better memory.
 
 A Wild gets its number when it is played, and keeps it. The number is always past every card
-of its color on the table, so two cards are never equal and a trick always has one winner.
+of its color on the table, so two cards are never equal and a trick never has two winners. It has
+none only if it is all action cards and the settings discard those.
 
 ### Secrecy
 
@@ -365,7 +368,7 @@ deploy.
   passes and challenges, late ones, clocks, lost connections, restarts and secrecy.
 - `tests/referee.rs` is a second implementation of the rules that shares no code with the
   engine. It works on card text and rebuilds each trick by brute force. Random games for all
-  16 settings and 2 to 8 players must agree with it after every move: legal plays, trump, winners, scores,
+  32 settings and 2 to 8 players must agree with it after every move: legal plays, trump, winners, scores,
   penalties, who may challenge, and where all 112 cards are. Now and then it tries every card
   of the pack in every way, and the engine must refuse all that the referee forbids.
 - `src/game/tests.rs` plays scripted tricks for each line of the rules, and checks secrecy.

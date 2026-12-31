@@ -13,7 +13,7 @@ All paths are on the page's own origin. Bodies and messages are JSON. Durations 
 and an unknown field or value is refused.
 
 ```json
-{"ruleset": "fair_play", "scoring": "miss_costs_five", "action_cards": "when_cannot_follow", "change_rage": "flip"}
+{"ruleset": "fair_play", "scoring": "miss_costs_five", "action_cards": "when_cannot_follow", "change_rage": "flip", "action_tricks": "first_card"}
 ```
 
 Tables that people open may use any combination. Matchmaking and rated games always use the
@@ -94,7 +94,7 @@ already have a seat gets that seat back, even during the game.
 Room codes work in upper or lower case. `GET /api/rooms/{code}`:
 
 ```json
-{"room_code": "K7QX2M", "num_players": 4, "rules": {"ruleset": "challenges", "scoring": "miss_costs_five", "action_cards": "when_cannot_follow", "change_rage": "flip"}, "players_joined": 2, "joinable": true, "phase": "lobby"}
+{"room_code": "K7QX2M", "num_players": 4, "rules": {"ruleset": "challenges", "scoring": "miss_costs_five", "action_cards": "when_cannot_follow", "change_rage": "flip", "action_tricks": "first_card"}, "players_joined": 2, "joinable": true, "phase": "lobby"}
 ```
 
 `phase` is `lobby`, `in_game` or `game_over`.
@@ -123,7 +123,7 @@ same link opens a new table.
 ### `GET /api/me/rooms`
 
 ```json
-[{"room_code": "K7QX2M", "phase": "in_game", "rules": {"ruleset": "fair_play", "scoring": "miss_costs_five", "action_cards": "when_cannot_follow", "change_rage": "flip"}, "player_index": 2, "session_token": "0b3c..."}]
+[{"room_code": "K7QX2M", "phase": "in_game", "rules": {"ruleset": "fair_play", "scoring": "miss_costs_five", "action_cards": "when_cannot_follow", "change_rage": "flip", "action_tricks": "first_card"}, "player_index": 2, "session_token": "0b3c..."}]
 ```
 
 ### `GET /api/replays/{ref}`
@@ -137,7 +137,7 @@ it was signed in, only the accounts of its players may see it, and anyone else g
   "game": "rage",
   "rules_rev": 1,
   "engine_build": "rage-server/0.1.0",
-  "rules": {"ruleset": "challenges", "scoring": "miss_costs_five", "action_cards": "when_cannot_follow", "change_rage": "flip"},
+  "rules": {"ruleset": "challenges", "scoring": "miss_costs_five", "action_cards": "when_cannot_follow", "change_rage": "flip", "action_tricks": "first_card"},
   "turn_timer_secs": 60,
   "rated": false,
   "finished": true,
@@ -239,7 +239,7 @@ Reconnect after any other close too, with growing pauses.
     ],
     "spectators": [{"name": "Cy", "connected": true}],
     "num_players": 3,
-    "rules": {"ruleset": "challenges", "scoring": "miss_costs_five", "action_cards": "when_cannot_follow", "change_rage": "flip"},
+    "rules": {"ruleset": "challenges", "scoring": "miss_costs_five", "action_cards": "when_cannot_follow", "change_rage": "flip", "action_tricks": "first_card"},
     "creator": 0,
     "turn_timer_secs": 60,
     "last_replay_ref": "9b0e...",
@@ -272,7 +272,7 @@ Reconnect after any other close too, with growing pauses.
   "hold_ms": 1900,
   "ready": [],
   "state": {
-    "rules": {"ruleset": "challenges", "scoring": "miss_costs_five", "action_cards": "when_cannot_follow", "change_rage": "flip"},
+    "rules": {"ruleset": "challenges", "scoring": "miss_costs_five", "action_cards": "when_cannot_follow", "change_rage": "flip", "action_tricks": "first_card"},
     "viewer": 0,
     "player_names": ["Ann", "Bo", "Mia"],
     "phase": "challenge_window",
@@ -312,7 +312,8 @@ Reconnect after any other close too, with growing pauses.
 ```
 
 `state` is exactly the engine's `GameView`, the same as `LocalGame` gives in the browser (the
-example leaves out some list items). `round` counts from 0.
+example leaves out some list items). `round` counts from 0. A finished trick's `winner` is null
+if its cards were discarded, and `winning` is null while nobody would win the trick as it lies.
 
 - `seq` is the number of actions so far. Send it back with an `Action`.
 - `deadline_ms` is the time left for whatever the game waits for. It is missing when nothing is

@@ -47,7 +47,8 @@ pub struct TrickRecord {
     pub led: Option<Color>,
     /// Trump when the trick was taken.
     pub trump: Option<Color>,
-    pub winner: usize,
+    /// `None` if the cards were discarded.
+    pub winner: Option<usize>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

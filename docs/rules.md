@@ -39,7 +39,7 @@ and the deal passes left.
    card of the led color, play anything. Until a color is led, play anything.
    A Wild in the hand has no color, so holding one never obliges you to follow.
 5. **Winning.** The highest trump, or with no trump the highest card of the led color. If
-   the trick has only action cards and no Wild, the first card played wins it.
+   the trick has only action cards and no Wild, the first card played wins it (A, F).
 
 After ten rounds the highest total wins. Ties share the win.
 
@@ -65,6 +65,12 @@ If both Wilds in a trick have the same color, A says the second is higher and F 
 | Scoring | **Miss costs 5**: +1 a trick, +10 for an exact bid (zero too), -5 for a miss, and the ±5 cards (A) | **Classic**: +1 a trick, +10 for an exact bid but +5 for an exact zero, nothing for a miss, and the ±5 cards (F) |
 | Action cards | **When you cannot follow** (A, F) | **Any time** (a variant in F). Number cards must still follow |
 | Change Rage | **Flip**: turn up cards until a number card appears. It may be the same color again (A) | **Choose**: the player names a color other than the present trump (F) |
+| Only action cards in a trick | **First card wins** (A, F) | **Nobody wins**, the owner's rule: the cards are discarded, below |
+
+With **Nobody wins**, a trick without a number card or a Wild counts for nobody. Its Bonus and Mad
+Rage cards are discarded with it and move no points. What a Change or Out Rage did to the trump
+stays. Whoever led it leads the next trick. So a round has at most as many tricks to win as
+there were cards in each hand.
 
 ## Challenges
 

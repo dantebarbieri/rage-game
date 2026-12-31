@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { axe } from './axe';
-import { BOTS, CHALLENGES, deal, main, moment, numberCard, openSave, prepare, settings, step, strip, settled, tapCard, YOU } from './helpers';
+import { BOTS, CHALLENGES, deal, lastOfActions, main, moment, numberCard, openSave, prepare, settings, step, strip, settled, tapCard, YOU } from './helpers';
 import type { RuleOptions } from '../src/types';
 
 const over = (page: Page) => page.getByRole('button', { name: 'Play again' });
@@ -38,8 +38,8 @@ const OTHERS: [string, Partial<RuleOptions>, string[]][] = [
   ['challenges', CHALLENGES, ['Challenges']],
   [
     'everything different',
-    { ruleset: 'challenges', scoring: 'classic', action_cards: 'any_time', change_rage: 'choose' },
-    ['Challenges', 'Classic', 'Any time', 'Choose'],
+    { ruleset: 'challenges', scoring: 'classic', action_cards: 'any_time', change_rage: 'choose', action_tricks: 'nobody' },
+    ['Challenges', 'Classic', 'Any time', 'Choose', 'Nobody wins'],
   ],
 ];
 for (const [name, rules, labels] of OTHERS) {
@@ -120,6 +120,26 @@ test('a finished trick stays until it is tapped', async ({ page }) => {
   await page.locator('[data-part=seats] [data-seat]').first().click();
   await expect(page.getByText('Won the trick')).toHaveCount(0);
 });
+
+for (const [action_tricks, title, why] of [
+  ['first_card', /wins? the trick/, 'Only action cards, so the first card wins.'],
+  ['nobody', 'Nobody wins the trick', 'Only action cards, so they are discarded.'],
+] as const) {
+  test(`a trick of action cards says what becomes of it: ${action_tricks}`, async ({ page }) => {
+    await settings(page, { speed: 'slow', wait: true });
+    await openSave(page, lastOfActions({ action_tricks }, [YOU, ...BOTS.slice(0, 3)]));
+    const code = (await page.locator('.hand-card[data-card=Out], .hand-card[data-card=Bonus], .hand-card[data-card=Mad], .hand-card[data-card=Change]').first().getAttribute('data-card'))!;
+    await tapCard(page, code);
+    await main(page, 'Play').click();
+    await expect(strip(page)).toContainText(title);
+    await expect(strip(page)).toContainText(why);
+    await expect(page.getByText('Won the trick')).toHaveCount(action_tricks === 'nobody' ? 0 : 1);
+    await axe(page, 'a trick of action cards');
+    await page.getByRole('button', { name: 'This round so far' }).click();
+    await expect(page.getByRole('dialog')).toContainText(why);
+    await expect(page.getByRole('dialog').getByText(/, won by nobody$/)).toHaveCount(action_tricks === 'nobody' ? 1 : 0);
+  });
+}
 
 test('a Wild asks for a color, then offers the two numbers it can be', async ({ page }) => {
   await settings(page, { speed: 'slow', wait: true });

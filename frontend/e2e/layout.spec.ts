@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { audit } from './audit';
-import { accusation, BOTS, CHALLENGES, LIARS, main, moment, openSave, settings, suspicion, tapCard, YOU } from './helpers';
+import { accusation, BOTS, CHALLENGES, lastOfActions, LIARS, main, moment, openSave, settings, suspicion, tapCard, YOU } from './helpers';
 
 // The smallest phone, a usual one on its side, and one with a notch on its side and upright.
 const SIZES = [
@@ -105,6 +105,20 @@ test('the challenge screens fit every phone', async ({ page }) => {
   await page.getByRole('button', { name: 'Go on' }).click();
   expect(await findings(page), 'after it').toEqual([]);
 });
+
+for (const action_tricks of ['first_card', 'nobody'] as const) {
+  test(`a trick of action cards fits every phone: ${action_tricks}`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await settings(page, { speed: 'slow', wait: true });
+    await openSave(page, moment({ action_tricks }, crowd, (v) => v.phase === 'bid' && v.round === 0 && v.current_player === 0 && v.leader === 3));
+    expect(await findings(page), 'bidding').toEqual([]);
+    await openSave(page, lastOfActions({ action_tricks }, crowd.slice(0, 4)));
+    await page.locator('.hand-card[data-card=Out], .hand-card[data-card=Bonus], .hand-card[data-card=Mad], .hand-card[data-card=Change]').first().click({ position: { x: 12, y: 24 } });
+    await main(page, 'Play').click();
+    await expect(page.getByText(/^Only action cards/).first()).toBeVisible();
+    expect(await findings(page), 'its end').toEqual([]);
+  });
+}
 
 test('the Wild fits every phone', async ({ page }) => {
   await settings(page, { speed: 'slow', wait: true });

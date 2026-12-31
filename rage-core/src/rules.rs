@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::card::{Card, Color};
 use crate::error::{GameError, Result};
+use crate::trick::TrickState;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -37,6 +38,15 @@ pub enum ChangeRage {
     Choose,
 }
 
+/// Who gets a trick of nothing but action cards, without a Wild.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ActionTricks {
+    #[default]
+    FirstCard,
+    Nobody,
+}
+
 /// The table settings. Each is independent of the others, a missing one has its
 /// default, and unknown names or values are refused.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -46,6 +56,7 @@ pub struct RuleOptions {
     pub scoring: Scoring,
     pub action_cards: ActionCards,
     pub change_rage: ChangeRage,
+    pub action_tricks: ActionTricks,
 }
 
 impl RuleOptions {
@@ -56,16 +67,19 @@ impl RuleOptions {
     /// Every combination, the default first.
     pub fn all() -> Vec<RuleOptions> {
         let mut all = Vec::new();
-        for ruleset in [Ruleset::FairPlay, Ruleset::Challenges] {
-            for scoring in [Scoring::MissCostsFive, Scoring::Classic] {
-                for action_cards in [ActionCards::WhenCannotFollow, ActionCards::AnyTime] {
-                    for change_rage in [ChangeRage::Flip, ChangeRage::Choose] {
-                        all.push(RuleOptions {
-                            ruleset,
-                            scoring,
-                            action_cards,
-                            change_rage,
-                        });
+        for action_tricks in [ActionTricks::FirstCard, ActionTricks::Nobody] {
+            for ruleset in [Ruleset::FairPlay, Ruleset::Challenges] {
+                for scoring in [Scoring::MissCostsFive, Scoring::Classic] {
+                    for action_cards in [ActionCards::WhenCannotFollow, ActionCards::AnyTime] {
+                        for change_rage in [ChangeRage::Flip, ChangeRage::Choose] {
+                            all.push(RuleOptions {
+                                ruleset,
+                                scoring,
+                                action_cards,
+                                change_rage,
+                                action_tricks,
+                            });
+                        }
                     }
                 }
             }
@@ -95,7 +109,7 @@ pub struct SettingChoice {
     pub summary: &'static str,
 }
 
-pub const SETTINGS: [Setting; 4] = [
+pub const SETTINGS: [Setting; 5] = [
     Setting {
         id: "ruleset",
         name: "Ruleset",
@@ -160,6 +174,24 @@ pub const SETTINGS: [Setting; 4] = [
                 id: "choose",
                 name: "Choose",
                 summary: "The player names the new trump.",
+            },
+        ],
+    },
+    Setting {
+        id: "action_tricks",
+        name: "Only action cards in a trick",
+        choices: [
+            SettingChoice {
+                id: "first_card",
+                name: "First card wins",
+                summary: "If there is no number card and no Wild in a trick, whoever played \
+                          first wins it.",
+            },
+            SettingChoice {
+                id: "nobody",
+                name: "Nobody wins",
+                summary: "The cards are discarded, and any +5 or -5 with them. The same player \
+                          starts the next trick. So a round can have fewer tricks to win.",
             },
         ],
     },
@@ -310,6 +342,17 @@ impl Rules {
         self.options.change_rage == ChangeRage::Choose
     }
 
+    /// Whether a trick of nothing but action cards goes to nobody.
+    pub fn discards_action_tricks(&self) -> bool {
+        self.options.action_tricks == ActionTricks::Nobody
+    }
+
+    /// Who wins a trick as it lies, if anyone does.
+    pub fn trick_winner(&self, trick: &TrickState) -> Option<usize> {
+        let first = || trick.first().filter(|_| !self.discards_action_tricks());
+        trick.highest().or_else(first)
+    }
+
     /// Whether this card may be played even by someone who could follow.
     pub fn always_allowed(&self, card: Card) -> bool {
         card.is_action() && self.options.action_cards == ActionCards::AnyTime
@@ -447,16 +490,16 @@ mod tests {
             assert!(RuleOptions::parse(bad).is_err(), "{bad}");
         }
         let all = RuleOptions::all();
-        assert_eq!(all.len(), 16);
+        assert_eq!(all.len(), 32);
         assert_eq!(all[0], RuleOptions::default());
         let distinct: std::collections::HashSet<_> = all.iter().collect();
-        assert_eq!(distinct.len(), 16);
+        assert_eq!(distinct.len(), 32);
     }
 
     #[test]
     fn every_setting_is_described() {
         let mut seen = std::collections::HashSet::new();
-        for bits in 0..16 {
+        for bits in 0..32 {
             let mut chosen = serde_json::Map::new();
             for (at, setting) in SETTINGS.iter().enumerate() {
                 let choice = &setting.choices[bits >> at & 1];

@@ -61,13 +61,15 @@ for (const [name, rules, labels] of OTHERS) {
 test('whoever bids sees who starts and when they play', async ({ page }) => {
   await settings(page, { speed: 'slow', wait: true });
   for (const [leader, words, places] of [
-    [0, 'You start.', ['2nd', '3rd', 'Last', 'Starts']],
-    [2, 'Leo starts. You play second to last.', ['Last', 'Starts', '2nd', '3rd']],
-    [1, 'Mia starts. You play last.', ['Starts', '2nd', '3rd', 'Last']],
+    [0, 'You start.', ['Plays 2nd', 'Plays 3rd', 'Plays last', 'Starts']],
+    [2, 'Leo starts. You play second to last.', ['Plays last', 'Starts', 'Plays 2nd', 'Plays 3rd']],
+    [1, 'Mia starts. You play last.', ['Starts', 'Plays 2nd', 'Plays 3rd', 'Plays last']],
   ] as const) {
     await openSave(page, moment({}, [YOU, ...BOTS.slice(0, 3)], (v) => v.phase === 'bid' && v.current_player === 0 && v.leader === leader));
     await expect(strip(page).getByRole('status')).toContainText(words);
     await expect(page.locator('[data-part=place]')).toHaveText(places);
+    // An arrow leads on from everyone but the last.
+    await expect(page.locator('[data-seat]:not(:has([data-part=next]))')).toHaveAttribute('data-seat', String((leader + 3) % 4));
     await axe(page, 'a bid');
   }
   // Those who wait for others to bid see it too.

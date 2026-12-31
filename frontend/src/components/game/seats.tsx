@@ -1,10 +1,10 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowUp, Check, Crown, Eye, Flag, X } from 'lucide-react';
+import { ArrowUp, Check, ChevronRight, Crown, Eye, Flag, X } from 'lucide-react';
 import { PlayingCard } from '@/components/cards/playing-card';
 import { minSeatHeight, seatGrid, SEAT_TEXT } from '@/lib/board-size';
 import { calledWild, cardName, parseCard } from '@/lib/cards';
 import { flyFrom, prefersReducedMotion } from '@/lib/motion';
-import { isPlaying, placeWord, possessive, seatOrder, standing, type ShownTrick } from '@/lib/table';
+import { isPlaying, place, placeWord, possessive, seatOrder, standing, type ShownTrick } from '@/lib/table';
 import { cn } from '@/lib/utils';
 import type { GameView } from '@/types';
 
@@ -146,7 +146,7 @@ export function Seats({
           className="grid justify-center gap-1.5"
           style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, ${Math.max(card + 52, 96)}px))` }}
         >
-          {seatOrder(view).map((player) => {
+          {seatOrder(view).map((player, i) => {
             const play = trick.plays.find((p) => p.player === player);
             const me = player === view.viewer;
             const name = view.player_names[player];
@@ -231,15 +231,20 @@ export function Seats({
                   <Bid view={view} player={player} />
                 )}
                 {bidding && (
-                  <p
-                    data-part="place"
-                    className={cn(
-                      'rounded-full px-2 text-xs leading-4 font-bold',
-                      view.leader === player ? 'bg-table-foreground text-table' : 'text-table-muted',
-                    )}
-                  >
-                    {placeWord(view, player)}
+                  <p data-part="place" className="h-4 text-xs leading-4 font-bold">
+                    <span className={view.leader === player ? 'block rounded-full bg-table-foreground px-2 text-table' : 'sr-only'}>
+                      {placeWord(view, player)}
+                    </span>
                   </p>
+                )}
+                {/* On to whoever plays next. Numbers here would look like the standings. */}
+                {bidding && place(view, player) < players && (
+                  <ChevronRight
+                    aria-hidden
+                    data-part="next"
+                    className={cn('absolute bottom-1 z-10 size-4', (i + 1) % columns && i + 1 < players ? '-right-[11px]' : '-right-1')}
+                    strokeWidth={3}
+                  />
                 )}
                 {seen.includes(player) && (
                   <button

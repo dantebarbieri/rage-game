@@ -1,4 +1,5 @@
-# The app, served by nginx, which also passes /api on to the game server.
+# The app, served by nginx, which also passes /api on to the game server. The app
+# expects to live under /rage/ on its host.
 
 FROM rust:1-bookworm AS wasm
 RUN curl -fsSL https://rustwasm.github.io/wasm-pack/installer/init.sh | sh

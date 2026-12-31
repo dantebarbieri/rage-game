@@ -1,5 +1,5 @@
 # The whole thing on one machine: `docker compose up -d --build`, then open
-# http://localhost:8080.
+# http://localhost:8080/rage/.
 
 name: rage
 

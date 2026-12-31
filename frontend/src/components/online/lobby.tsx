@@ -7,6 +7,7 @@ import { RulePicker } from '@/components/rule-picker';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/field';
 import { gameInfo, ruleInfo } from '@/lib/engine';
+import { BASE } from '@/lib/paths';
 import { rulesName } from '@/lib/rules-text';
 import type { ClientMessage, RoomState } from '@/lib/server';
 import type { RuleOptions } from '@/types';
@@ -20,7 +21,7 @@ const TIMERS = [null, 30, 60, 90, 120, 180];
 
 function ShareLink({ code }: { code: string }) {
   const [copied, setCopied] = useState(false);
-  const url = `${window.location.origin}/rooms/${code}`;
+  const url = `${window.location.origin}${BASE}/rooms/${code}`;
   const share = async () => {
     try {
       if (navigator.share && window.matchMedia('(pointer: coarse)').matches) {

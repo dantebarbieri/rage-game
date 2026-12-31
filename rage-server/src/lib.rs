@@ -34,6 +34,7 @@ use axum::extract::{ConnectInfo, DefaultBodyLimit, Path, State, WebSocketUpgrade
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::response::{Json, Response};
 use axum::routing::{get, post};
+use game_accounts::auth::AuthError;
 use tower_http::compression::CompressionLayer;
 use tower_http::cors::CorsLayer;
 
@@ -108,8 +109,19 @@ pub fn build_app(state: AppState, cors_origin: Option<HeaderValue>) -> Router {
     app.with_state(state)
 }
 
-/// The signed-in player from `Authorization: Bearer`. Always `None`
-/// without accounts (the header is ignored); 401 for a bad token.
+/// The answer while tokens cannot be checked because accounts is out of reach.
+/// That says nothing about the player, so they should simply try again.
+pub const ACCOUNTS_UNREACHABLE: &str = "accounts_unreachable";
+
+/// Whether a token was refused only because this server has to hear from
+/// accounts first.
+pub fn try_again(e: &AuthError) -> bool {
+    matches!(e, AuthError::NeedsSnapshot | AuthError::UnknownKey)
+}
+
+/// The signed-in player from `Authorization: Bearer`, or `None` for someone who
+/// plays by name and sends no such header. Anything else in it is a 401, so that
+/// nobody loses their account without noticing. Always `None` without accounts.
 fn request_player(
     state: &AppState,
     headers: &HeaderMap,
@@ -117,16 +129,20 @@ fn request_player(
     let Some(accounts) = &state.lobby.accounts else {
         return Ok(None);
     };
-    let header = headers
-        .get(header::AUTHORIZATION)
-        .and_then(|v| v.to_str().ok());
-    let Some(token) = accounts::bearer(header) else {
+    let Some(header) = headers.get(header::AUTHORIZATION) else {
         return Ok(None);
     };
-    accounts
-        .verify(token)
+    accounts::bearer(header.to_str().ok())
+        .ok_or(AuthError::InvalidToken)
+        .and_then(|token| accounts.verify(token))
         .map(Some)
-        .map_err(|e| (StatusCode::UNAUTHORIZED, e.to_string()))
+        .map_err(|e| match e {
+            e if try_again(&e) => (
+                StatusCode::SERVICE_UNAVAILABLE,
+                ACCOUNTS_UNREACHABLE.to_string(),
+            ),
+            e => (StatusCode::UNAUTHORIZED, e.to_string()),
+        })
 }
 
 type Refusal = (StatusCode, String);
@@ -343,12 +359,17 @@ pub fn spawn_maintenance(state: AppState) {
 /// request must carry `Authorization: Bearer <game token>` for one of those
 /// accounts; anyone else gets the same 404, so the replay's existence is
 /// not revealed. All-anonymous games stay open (the ref is the capability).
+/// While tokens cannot be checked, 503 takes the place of every 404.
 async fn replay_bundle(
     State(state): State<AppState>,
     Path(local_ref): Path<String>,
     headers: HeaderMap,
 ) -> Result<Response, (StatusCode, String)> {
-    let not_found = || (StatusCode::NOT_FOUND, "Replay not found".to_string());
+    let player = request_player(&state, &headers);
+    let not_found = || match &player {
+        Err(e) if e.0 == StatusCode::SERVICE_UNAVAILABLE => e.clone(),
+        _ => (StatusCode::NOT_FOUND, "Replay not found".to_string()),
+    };
     let store = state.lobby.store.clone();
     let lookup_ref = local_ref.clone();
     let (bundle, seats) = tokio::task::spawn_blocking(move || {
@@ -374,11 +395,8 @@ async fn replay_bundle(
     };
     let viewers = history::replay_viewers(&seats, &config);
     if !viewers.is_empty() {
-        let player = request_player(&state, &headers)
-            .ok()
-            .flatten()
-            .ok_or_else(not_found)?;
-        if !viewers.contains(&player.id) {
+        let known = player.as_ref().ok().and_then(Option::as_ref);
+        if !known.is_some_and(|p| viewers.contains(&p.id)) {
             return Err(not_found());
         }
     }
@@ -462,9 +480,10 @@ async fn submit_local_game(
             .and_then(|v| v.to_str().ok()),
     )
     .ok_or_else(|| err(StatusCode::UNAUTHORIZED, "unauthorized"))?;
-    let player = accounts
-        .verify(token)
-        .map_err(|_| err(StatusCode::UNAUTHORIZED, "unauthorized"))?;
+    let player = accounts.verify(token).map_err(|e| match e {
+        e if try_again(&e) => err(StatusCode::SERVICE_UNAVAILABLE, ACCOUNTS_UNREACHABLE),
+        _ => err(StatusCode::UNAUTHORIZED, "unauthorized"),
+    })?;
     if player.guest {
         return Ok(Json(json!({ "status": "ignored" })));
     }

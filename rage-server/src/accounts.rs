@@ -50,7 +50,8 @@ pub const TAKEOVER_STRATEGY: &str = "Steady";
 
 pub struct Accounts {
     pub client: AccountsClient,
-    /// Browser-facing accounts origin, surfaced via `/api/meta`.
+    /// The bare origin of accounts, which issues the tokens. Reported in `/api/meta`,
+    /// but browsers find accounts on their own host.
     pub public_url: String,
     /// strategy name → bot account id.
     bots: RwLock<HashMap<String, Uuid>>,
@@ -259,9 +260,7 @@ pub fn validate_rated_result(
     if !rules.may_be_rated() {
         return Err("these settings are not rated".to_string());
     }
-    // The pinned crate has no Rage pool yet. Skyjo's has the same rules for
-    // results: two to eight players, each for themselves.
-    let pool = r::Pool::Skyjo;
+    let pool = r::Pool::Rage;
     let frozen: Vec<r::FrozenSeat> = seats
         .iter()
         .enumerate()

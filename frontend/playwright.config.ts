@@ -1,6 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const web = `http://localhost:${process.env.WEB_PORT ?? 5185}`;
+const web = `http://localhost:${process.env.WEB_PORT ?? 5185}/rage/`;
 const api = process.env.API_PORT ?? 3103;
 
 // Real browsers against the built app: `pnpm build && pnpm test:e2e`.
@@ -17,6 +17,8 @@ export default defineConfig({
     screenshot: 'only-on-failure',
     baseURL: web,
     serviceWorkers: 'block',
+    // The server limits how many tables one address may open, so each worker is a visitor of its own.
+    extraHTTPHeaders: { 'X-Forwarded-For': `198.51.100.${Number(process.env.TEST_WORKER_INDEX ?? 0) % 250}` },
   },
   webServer: [
     { command: 'pnpm preview', url: web, reuseExistingServer: true },

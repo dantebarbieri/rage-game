@@ -6,7 +6,7 @@ import { SCENES } from './scenes.mjs';
 
 const only = new RegExp(process.argv[2] ?? '.');
 const out = process.argv[3] ?? 'shots';
-const WEB = `http://localhost:${process.env.WEB_PORT ?? 5185}`;
+const WEB = `http://localhost:${process.env.WEB_PORT ?? 5185}/rage/`;
 mkdirSync(out, { recursive: true });
 const SCREENS = {
   phone: { engine: webkit, width: 390, height: 844, insets: [59, 0, 34, 0], touch: true, scale: 2 },

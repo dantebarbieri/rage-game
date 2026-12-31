@@ -95,6 +95,21 @@ test('guests have no history, but leave the games that wait for an account', asy
   expect(waiting()).toHaveLength(0);
 });
 
+test('someone who signed out is not who plays here anymore', () => {
+  remember(ROBIN);
+  remember(null);
+  enqueue(submissionFor(newGameId(), finished(), 0, 60_000)!, null);
+  expect(unclaimed()).toBe(1);
+});
+
+test('a token is asked for the account the game belongs to', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{}')));
+  enqueue(submissionFor(newGameId(), finished(), 0, 60_000)!, ROBIN);
+  const getToken = vi.fn().mockResolvedValue('token');
+  await flush(ROBIN.id, getToken);
+  expect(getToken).toHaveBeenCalledWith(false, ROBIN.id);
+});
+
 test('connecting again sends at once what was put off', async () => {
   const fetch = vi.fn().mockImplementation(async () => new Response('{}'));
   vi.stubGlobal('fetch', fetch);

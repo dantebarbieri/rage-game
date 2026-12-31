@@ -1,4 +1,5 @@
 /** The online server's HTTP side, and the seats this browser holds. */
+import { BASE } from '@/lib/paths';
 import type { GameView, PlayerAction, RuleOptions } from '@/types';
 
 export interface Meta {
@@ -120,11 +121,25 @@ export class ServerError extends Error {
   }
 }
 
+/** Accounts are out of reach, for the page or for the server. That says nothing about the player. */
+export class AccountBusy extends ServerError {
+  constructor() {
+    super(503, 'Your account cannot be checked right now. Try again in a moment.');
+  }
+}
+
+/** Nobody is signed in, or not anymore. Trying again does not help. */
+export class SignedOut extends Error {
+  constructor() {
+    super('You are not signed in anymore. Sign in again, or play under a name.');
+  }
+}
+
 /** Fetch JSON from the server. `token` is an accounts token, if signed in. */
 export async function api<T>(path: string, token?: string | null, body?: unknown): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(`/api${path}`, {
+    res = await fetch(`${BASE}/api${path}`, {
       method: body === undefined ? 'GET' : 'POST',
       headers: {
         ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
@@ -138,6 +153,7 @@ export async function api<T>(path: string, token?: string | null, body?: unknown
   if (!res.ok) {
     const text = (await res.text()).trim();
     const plain = text.length > 0 && text.length < 200 && !text.startsWith('<') && !text.startsWith('{');
+    if (text === 'accounts_unreachable') throw new AccountBusy();
     if (text === 'updating') throw new ServerError(503, 'The server is updating. Try again in a minute.');
     throw new ServerError(res.status, plain ? text : 'The server had a problem. Please try again.');
   }
@@ -148,7 +164,16 @@ const ROOMS_KEY = 'rage.rooms';
 const NAME_KEY = 'rage.name';
 const MAX_ROOMS = 12;
 
-type Sessions = [code: string, session: string, partyLink?: string][];
+/** A place at a table that this browser can take up again. */
+export interface HeldSeat {
+  session: string;
+  /** The way back to a party's table for someone who lost their seat. */
+  partyLink?: string;
+  /** The account it belongs to, which has to be signed in. Null for one taken with only a name. */
+  account: string | null;
+}
+
+type Sessions = [code: string, session: string, partyLink: string | null, account: string | null][];
 
 function sessions(): Sessions {
   try {
@@ -169,13 +194,19 @@ function store(key: string, value: string) {
 /** Codes of the tables this browser has a place at, newest first. */
 export const heldRooms = (): string[] => sessions().map(([code]) => code);
 
-export const sessionFor = (code: string): string | null => sessions().find(([c]) => c === code)?.[1] ?? null;
+export function heldSeat(code: string): HeldSeat | null {
+  const found = sessions().find(([c]) => c === code);
+  if (!found) return null;
+  const [, session, partyLink, account] = found;
+  return { session, partyLink: partyLink ?? undefined, account: account ?? null };
+}
 
-/** The way back to a party's table for someone who lost their seat. */
-export const partyLinkFor = (code: string): string | undefined => sessions().find(([c]) => c === code)?.[2];
-
-export function holdRoom(code: string, session: string, partyLink = partyLinkFor(code)): void {
-  store(ROOMS_KEY, JSON.stringify([[code, session, partyLink], ...sessions().filter(([c]) => c !== code)].slice(0, MAX_ROOMS)));
+/** `account` is whoever just took the seat. One already held keeps its owner. */
+export function holdRoom(code: string, session: string, account: string | null = null, partyLink?: string): void {
+  const held = heldSeat(code);
+  const owner = held?.session === session ? held.account : account;
+  const entry: Sessions[number] = [code, session, partyLink ?? held?.partyLink ?? null, owner];
+  store(ROOMS_KEY, JSON.stringify([entry, ...sessions().filter(([c]) => c !== code)].slice(0, MAX_ROOMS)));
 }
 
 export function forgetRoom(code: string): void {

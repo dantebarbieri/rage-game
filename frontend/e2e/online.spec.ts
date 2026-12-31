@@ -1,60 +1,23 @@
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { signIn } from './accounts-stub';
-import { challengeValues, hand, main, numberCard, step, strip, tapCard } from './helpers';
+import {
+  challengeValues,
+  hand,
+  main,
+  mine,
+  numberCard,
+  openTable,
+  over,
+  person,
+  round,
+  sit,
+  start,
+  step,
+  strip,
+  tapCard,
+} from './helpers';
 
-/** A person with their own browser. */
-async function person(browser: Browser, name: string, reducedMotion: 'reduce' | 'no-preference' = 'reduce') {
-  const context = await browser.newContext({ reducedMotion });
-  context.setDefaultTimeout(20_000);
-  await context.addInitScript((who) => {
-    localStorage.setItem('rage.name', who);
-    if (!localStorage.getItem('rage.settings')) {
-      localStorage.setItem('rage.settings', '{"speed":"instant"}');
-    }
-  }, name);
-  const page = await context.newPage();
-  const urls: string[] = [];
-  page.on('request', (r) => urls.push(r.url()));
-  const sent: string[] = [];
-  page.on('websocket', (ws) => {
-    urls.push(ws.url());
-    ws.on('framesent', (frame) => sent.push(String(frame.payload)));
-  });
-  return { page, context, urls, sent };
-}
-
-async function openTable(page: Page, rules: string, seats: number) {
-  await page.goto('/online');
-  await page.getByText(rules, { exact: true }).first().click();
-  await page.getByRole('combobox', { name: 'Seats' }).selectOption(String(seats));
-  await page.getByRole('button', { name: 'Start a table' }).click();
-  await page.waitForURL(/\/rooms\/.+/);
-  return page.url().split('/').at(-1)!;
-}
-
-async function sit(page: Page, code: string) {
-  await page.goto(`/rooms/${code}`);
-  await page.getByRole('button', { name: 'Take a seat' }).click();
-  await expect(page.getByText('(you)')).toBeVisible();
-}
-
-const start = (page: Page) => page.getByRole('button', { name: 'Deal the cards' }).click();
-const mine = (page: Page) => page.locator('[data-part=status][data-mine]').count();
-const ready = (page: Page) => page.getByRole('button', { name: /^Ready for round/ });
-const over = (page: Page) => page.getByRole('heading', { name: /wins?!?$|share the win/ });
 const cards = (page: Page) => hand(page).evaluateAll((els) => els.map((el) => el.getAttribute('data-card')).sort());
-
-/** Everyone does what is asked of them, once. */
-async function round(pages: Page[]) {
-  let moved = false;
-  for (const page of pages) {
-    if (await ready(page).isVisible()) {
-      await ready(page).click({ timeout: 3000 }).catch(() => {});
-      moved = true;
-    } else if (await step(page)) moved = true;
-  }
-  if (!moved) await pages[0].waitForTimeout(30);
-}
 
 test('two people play a whole game, and one drops out and returns', async ({ browser }) => {
   test.setTimeout(600_000);
@@ -76,7 +39,7 @@ test('two people play a whole game, and one drops out and returns', async ({ bro
       await ben.page.close();
       await expect(ann.page.getByText('Offline')).toBeVisible();
       ben.page = await ben.context.newPage();
-      await ben.page.goto('/online');
+      await ben.page.goto('./online');
       await ben.page.getByRole('link', { name: `Return to table ${code}` }).click();
       await expect(hand(ben.page)).toHaveCount(6);
       expect(await cards(ben.page)).toEqual(before);
@@ -108,7 +71,7 @@ test('challenges between people: shown, given in, wrong, and out of time', async
   await sit(ben, code);
   await start(ann);
   await expect(hand(ann)).toHaveCount(10);
-  await eve.goto(`/rooms/${code}`);
+  await eve.goto(`./rooms/${code}`);
   await eve.getByRole('button', { name: 'Just watch' }).click();
   await expect(eve.getByText('You are watching.')).toBeVisible();
 
@@ -181,7 +144,7 @@ test('a table with bots, and someone watching', async ({ browser }) => {
   await start(ann.page);
   await expect(hand(ann.page)).toHaveCount(10);
 
-  await eve.page.goto(`/rooms/${code}`);
+  await eve.page.goto(`./rooms/${code}`);
   await eve.page.getByRole('button', { name: 'Just watch' }).click();
   await expect(eve.page.getByText('You are watching.')).toBeVisible();
   await expect(eve.page.getByRole('group', { name: 'Your hand' })).toHaveCount(0);
@@ -193,7 +156,7 @@ test('a table with bots, and someone watching', async ({ browser }) => {
 
 test('the table can be sent again while cards are moving', async ({ browser }) => {
   test.setTimeout(120_000);
-  const ann = await person(browser, 'Ann', 'no-preference');
+  const ann = await person(browser, 'Ann', { reducedMotion: 'no-preference' });
   const problems: string[] = [];
   ann.page.on('pageerror', (e) => problems.push(e.message));
   await ann.page.addInitScript(() => localStorage.setItem('rage.settings', '{"speed":"slow"}'));
@@ -232,10 +195,10 @@ test('the table can be sent again while cards are moving', async ({ browser }) =
 test('a signed-in player is matched and taken to the table', async ({ page, request }) => {
   const service = await signIn(page);
   const { room_code } = await (
-    await request.post('/api/rooms', { data: { player_name: 'Sam', num_players: 2 } })
+    await request.post('./api/rooms', { data: { player_name: 'Sam', num_players: 2 } })
   ).json();
 
-  await page.goto('/online');
+  await page.goto('./online');
   await expect(page.getByText('Robin')).toBeVisible();
   await expect(page.getByLabel('Your name')).toHaveCount(0);
   const match = page.getByRole('region', { name: 'Find a match' });
@@ -254,13 +217,13 @@ test('a signed-in player is matched and taken to the table', async ({ page, requ
   await page.getByRole('link', { name: 'Rules', exact: true }).click();
   service.state = { state: 'reserved', request_id: 'r1' };
   await page.getByRole('button', { name: 'Accept' }).click({ timeout: 40_000 });
-  service.state = { state: 'assigned', request_id: 'r1', url: `/rooms/${room_code}` };
+  service.state = { state: 'assigned', request_id: 'r1', url: `/rage/rooms/${room_code}` };
   await page.waitForURL(`**/rooms/${room_code}`, { timeout: 40_000 });
   await expect(page.getByText('(you)')).toBeVisible();
 });
 
 test('a party link brings everyone to one table', async ({ browser }) => {
-  const link = `/party/${crypto.randomUUID()}`;
+  const link = `./party/${crypto.randomUUID()}`;
   const [ann, ben, eve] = await Promise.all(['Ann', 'Ben', 'Eve'].map((name) => person(browser, name)));
   await Promise.all([ann.page.goto(`${link}#name=Mom`), ben.page.goto(link)]);
   for (const { page } of [ann, ben]) {
@@ -289,7 +252,7 @@ test('a party link brings everyone to one table', async ({ browser }) => {
 });
 
 test('someone whose seat was freed while they were away is seated again', async ({ browser }) => {
-  const link = `/party/${crypto.randomUUID()}`;
+  const link = `./party/${crypto.randomUUID()}`;
   const [ann, ben] = await Promise.all(['Ann', 'Ben'].map((name) => person(browser, name)));
   await ann.page.goto(link);
   await expect(ann.page.getByText('(you)')).toBeVisible();
@@ -327,7 +290,7 @@ test('the host can remove someone, who is told why', async ({ browser }) => {
   await expect(ben.page.getByRole('heading', { name: 'You are not at this table' })).toBeVisible();
   await ben.page.getByRole('button', { name: 'Try to join again' }).click();
   await expect(ben.page.getByRole('button', { name: 'Take a seat' })).toBeVisible();
-  await ben.page.goto('/rooms/NOSUCH');
+  await ben.page.goto('./rooms/NOSUCH');
   await expect(ben.page.getByRole('alert')).toContainText('There is no room with that code');
   await ann.context.close();
   await ben.context.close();

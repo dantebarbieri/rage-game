@@ -1,26 +1,26 @@
 import type { Page } from '@playwright/test';
 
-const ACCOUNTS = 'https://accounts.test';
-const frame = (kind: string, seconds: number) => `<script>
-addEventListener('message', async ({ data, origin, source }) => {
-  if (data?.type !== 'token') return;
-  const reply = { protocol: data.protocol, id: data.id };
-  if (!(await fetch('/session').catch(() => null))) {
-    return source.postMessage({ ...reply, type: 'error', code: 'unavailable' }, origin);
-  }
-  source.postMessage({ ...reply, type: 'token', result: {
-    access_token: 'token-' + data.scope, expires_at: Date.now() / 1000 + ${seconds},
-    account: { id: '00000000-0000-4000-8000-000000000001', name: 'Robin', kind: '${kind}', flag: 'US' },
-  } }, origin);
-});
-</script>`;
+interface Account {
+  id: string;
+  name: string;
+  kind: 'full' | 'guest';
+}
+export const ROBIN: Account = { id: '00000000-0000-4000-8000-000000000001', name: 'Robin', kind: 'full' };
+export const SAM: Account = { id: '00000000-0000-4000-8000-000000000002', name: 'Sam', kind: 'full' };
+const GUEST: Account = { id: '00000000-0000-4000-8000-000000000003', name: 'Guest 12', kind: 'guest' };
 
 /** Stands in for the accounts service, and for what the game server says about it. */
-export async function signIn(page: Page, kind: 'full' | 'guest' = 'full') {
+export async function signIn(page: Page, who: 'full' | 'guest' | null = 'full') {
   const service = {
+    /** Who is signed in. */
+    account: who && (who === 'full' ? ROBIN : GUEST),
     state: { state: 'none' } as Record<string, unknown>,
     queued: null as unknown,
     saved: [] as unknown[],
+    /** What the page asked the session for: `ensure`, `guest` or `logout`. */
+    sessions: [] as string[],
+    /** The tables where the account has a seat. */
+    rooms: [] as { room_code: string; session_token: string }[],
     /** Turn players away from the queue. */
     refuse: false,
     /** While false, the accounts service cannot be reached. */
@@ -30,7 +30,7 @@ export async function signIn(page: Page, kind: 'full' | 'guest' = 'full') {
   };
   await page.route('**/api/meta', async (route) => {
     const accounts = {
-      public_url: ACCOUNTS,
+      public_url: 'https://accounts.invalid',
       rated_pool: 'rage:ffa',
       casual_pool: 'rage:casual',
       variant: 'standard',
@@ -38,33 +38,42 @@ export async function signIn(page: Page, kind: 'full' | 'guest' = 'full') {
     };
     await route.fulfill({ json: { engine_rev: 1, accounts } });
   });
-  await page.route('**/api/me/rooms', (route) => route.fulfill({ json: [] }));
+  await page.route('**/api/me/rooms', (route) => route.fulfill({ json: service.rooms }));
   await page.route('**/api/history/local', (route) => {
     service.saved.push(route.request().postDataJSON());
     return route.fulfill({ json: { status: 'stored' } });
   });
-  await page.route(`${ACCOUNTS}/**`, (route) => {
+  await page.route('**/accounts/v1/**', (route) => {
     const request = route.request();
-    const { pathname } = new URL(request.url());
-    const headers = {
-      'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Headers': '*, Authorization, Content-Type, Last-Event-ID',
-      'Access-Control-Allow-Methods': 'GET, POST, DELETE',
-    };
+    const path = new URL(request.url()).pathname.slice('/accounts/v1'.length);
     if (!service.up) return route.abort();
-    if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
-    if (pathname === '/frame') return route.fulfill({ contentType: 'text/html', body: frame(kind, service.seconds) });
-    if (pathname === '/v1/events') return route.fulfill({ headers, contentType: 'text/event-stream', body: ':\n\n' });
-    if (pathname === '/v1/me/games') return route.fulfill({ headers, json: { games: [] } });
-    if (pathname === '/v1/matchmaking/queue' && service.refuse) {
-      return route.fulfill({ status: 403, headers, json: { error: 'forbidden' } });
+    if (path.startsWith('/session/')) {
+      const action = path.slice('/session/'.length);
+      service.sessions.push(action);
+      if (action === 'guest') service.account ??= GUEST;
+      if (action === 'logout') service.account = null;
+      const { account, seconds } = service;
+      if (!account) return route.fulfill({ json: { account: null } });
+      const { scope } = request.postDataJSON() as { scope: string };
+      return route.fulfill({
+        json: {
+          access_token: `token-${scope}-${account.name}`,
+          expires_at: Date.now() / 1000 + seconds,
+          account: { ...account, flag: 'US' },
+        },
+      });
     }
-    if (pathname === '/v1/matchmaking/queue') {
+    if (path === '/events') return route.fulfill({ contentType: 'text/event-stream', body: ':\n\n' });
+    if (path === '/me/games') return route.fulfill({ json: { games: [] } });
+    if (path === '/matchmaking/queue' && service.refuse) {
+      return route.fulfill({ status: 403, json: { error: 'forbidden' } });
+    }
+    if (path === '/matchmaking/queue') {
       service.queued = request.method() === 'POST' ? request.postDataJSON() : null;
       service.state = { state: service.queued ? 'queued' : 'none' };
     }
-    if (pathname.endsWith('/accept')) service.state = { ...service.state, state: 'creating' };
-    return route.fulfill({ headers, json: service.state });
+    if (path.endsWith('/accept')) service.state = { ...service.state, state: 'creating' };
+    return route.fulfill({ json: service.state });
   });
   return service;
 }

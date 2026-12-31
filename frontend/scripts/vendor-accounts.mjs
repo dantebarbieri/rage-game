@@ -1,24 +1,29 @@
 #!/usr/bin/env node
 // Vendor the shared accounts TS client (`@danteb/accounts-client`, which
 // also provides the `<accounts-header>` widget) from
-// dantebarbieri/game-accounts at a pinned commit. It isn't published to npm,
-// so we build + `pnpm pack` it and commit the tarball under `frontend/vendor/`;
-// package.json references it with `file:`. CI and Docker builds then need
-// nothing beyond `pnpm install --frozen-lockfile`.
+// dantebarbieri/game-accounts at the commit that ../Cargo.toml pins for the
+// server. It isn't published to npm, so we build + `pnpm pack` it and commit
+// the tarball under `frontend/vendor/`; package.json references it with
+// `file:`. CI and Docker builds then need nothing beyond
+// `pnpm install --frozen-lockfile`.
 //
-// To bump: change REV, run `node scripts/vendor-accounts.mjs` from
-// `frontend/`, then `pnpm install` and commit vendor/ + pnpm-lock.yaml.
+// To bump: change both revs in ../Cargo.toml and run
+// `node scripts/vendor-accounts.mjs` from `frontend/`. If the version changed,
+// change the file name in package.json. Then `pnpm install` and commit vendor/
+// and both lockfiles.
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const REPO = 'https://github.com/dantebarbieri/game-accounts';
-export const REV = 'e91fe548766f71d3268abe55362815da2f8c5d5f';
+const REPO = 'https://github.com/dantebarbieri/game-accounts';
 const PACKAGES = ['client'];
 
 const frontend = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const cargo = readFileSync(join(frontend, '../Cargo.toml'), 'utf8');
+const [REV, ...others] = new Set([...cargo.matchAll(/game-accounts", rev = "([0-9a-f]{40})"/g)].map(([, rev]) => rev));
+if (!REV || others.length) throw new Error('Cargo.toml must pin game-accounts and game-ratings to one commit');
 const vendor = join(frontend, 'vendor');
 const shell = process.platform === 'win32';
 const run = (cmd, args, cwd) => execFileSync(cmd, args, { cwd, stdio: 'inherit', shell });

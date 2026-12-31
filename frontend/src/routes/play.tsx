@@ -281,12 +281,14 @@ export function PlayRoute() {
 
 /** Says so when a finished game cannot reach its player's history yet. */
 function WaitingNote({ id }: { id: string }) {
-  const { status } = useAccount();
+  const { account, status } = useAccount();
   const waits = useSyncExternalStore(subscribe, () => isWaiting(id));
-  if (!waits || status === 'ready' || status === 'connecting') return null;
+  const signedOut = status === 'ready' && !account;
+  if (!waits || status === 'connecting' || (status === 'ready' && !signedOut)) return null;
   return (
     <p role="status" className="basis-full text-sm text-table-foreground">
-      This game is waiting to be added to your history. It will be sent when your account connects.
+      This game is waiting to be added to your history. It will be sent when{' '}
+      {signedOut ? 'you sign in' : 'your account connects'}.
     </p>
   );
 }

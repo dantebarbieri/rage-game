@@ -1,9 +1,10 @@
 import { NextBand } from '@/components/bars';
-import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Board } from '@/components/game/board';
 import type { SeatBot } from '@/components/game/bot-badge';
 import { GameOptions } from '@/components/game/game-options';
+import { AccountBar } from '@/components/online/account-bar';
 import { Clock } from '@/components/online/clock';
 import { Lobby } from '@/components/online/lobby';
 import { roomPath, useMatch } from '@/components/online/match';
@@ -15,11 +16,11 @@ import { errorText } from '@/lib/engine';
 import {
   api,
   forgetRoom,
+  heldSeat,
   holdRoom,
-  partyLinkFor,
   savedName,
   saveName,
-  sessionFor,
+  type HeldSeat,
   type MyRoom,
   type LobbyPlayer,
   type RoomInfo,
@@ -32,19 +33,21 @@ import { isPlaying, listNames as names } from '@/lib/table';
 import { useHeldTrick } from '@/lib/use-held-trick';
 import { useRoom, type OnlineGame } from '@/lib/use-room';
 
-function Page({ children }: { children: ReactNode }) {
+function Page({ children, account }: { children: ReactNode; account?: boolean }) {
   return (
     <>
       <SiteHeader />
+      {account && <AccountBar />}
       <main className="mx-auto max-w-5xl gutter py-6">{children}</main>
       <SiteFooter />
     </>
   );
 }
 
-function Message({ title, children }: { title: string; children: ReactNode }) {
+/** `account` also shows who is signed in, for pages where that matters. */
+function Message({ title, children, account }: { title: string; children: ReactNode; account?: boolean }) {
   return (
-    <Page>
+    <Page account={account}>
       <div className="max-w-lg space-y-4">
         <h1 className="title text-3xl">{title}</h1>
         {children}
@@ -53,33 +56,48 @@ function Message({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+/** The seat that whoever is signed in has at this table, wherever they took it. */
+async function seatOf(ask: ReturnType<typeof useAccount>['ask'], code: string): Promise<string | undefined> {
+  const mine = await ask(async (token) => (token ? await api<MyRoom[]>('/me/rooms', token) : []));
+  return mine.find((r) => r.room_code === code)?.session_token;
+}
+
 /** Ask for a seat, or take the one this account already has. */
-function Join({ code, onSeat }: { code: string; onSeat: (session: string) => void }) {
-  const { account, status, getToken } = useAccount();
+function Join({ code, onSeat }: { code: string; onSeat: () => void }) {
+  const { meta, unreachable } = useOnline();
+  const { account, status, client, ask } = useAccount();
   const { state: match } = useMatch();
   const [info, setInfo] = useState<RoomInfo | null>(null);
   const [name, setName] = useState(savedName);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** The account that is known to have no seat here, or could not be asked about. */
+  const [checked, setChecked] = useState<string | null>(null);
+  const [tries, setTries] = useState(0);
   const waited = useWaited();
   const accountId = account?.id;
   const matched = roomPath(match.url)?.toUpperCase() === `/ROOMS/${code}`;
+  const accountsOn = meta === null ? !unreachable : !!meta.accounts;
+  const pending = account
+    ? checked !== account.id
+    : accountsOn && !waited && (status === 'idle' || status === 'connecting');
 
-  const ask = useCallback(
+  const enter = useCallback(
     async (how: 'join' | 'spectate', player_name: string) => {
       setBusy(true);
       setProblem(null);
       try {
-        const token = await getToken();
-        const grant = await api<SeatGrant>(`/rooms/${encodeURIComponent(code)}/${how}`, token, { player_name });
-        holdRoom(code, grant.session_token);
-        onSeat(grant.session_token);
+        await ask(async (token, owner) => {
+          const grant = await api<SeatGrant>(`/rooms/${encodeURIComponent(code)}/${how}`, token, { player_name });
+          holdRoom(code, grant.session_token, owner);
+        });
+        onSeat();
       } catch (error) {
         setProblem(errorText(error));
         setBusy(false);
       }
     },
-    [code, getToken, onSeat],
+    [code, ask, onSeat],
   );
 
   useEffect(() => {
@@ -96,29 +114,39 @@ function Join({ code, onSeat }: { code: string; onSeat: (session: string) => voi
   useEffect(() => {
     if (!accountId) return;
     let current = true;
-    void (async () => {
-      const mine = await api<MyRoom[]>('/me/rooms', await getToken()).catch(() => []);
-      if (!current) return;
-      const seat = mine.find((r) => r.room_code === code);
-      if (seat) {
-        holdRoom(code, seat.session_token);
-        onSeat(seat.session_token);
-      } else if (matched) {
-        void ask('join', '');
-      }
-    })();
+    let timer = 0;
+    seatOf(ask, code).then(
+      (seat) => {
+        if (!current) return;
+        setProblem(null);
+        if (seat) {
+          holdRoom(code, seat, accountId);
+          onSeat();
+        } else {
+          if (matched) void enter('join', '');
+          setChecked(accountId);
+        }
+      },
+      (error) => {
+        if (!current) return;
+        setProblem(errorText(error));
+        setChecked(accountId);
+        timer = window.setTimeout(() => setTries((n) => n + 1), 5000);
+      },
+    );
     return () => {
       current = false;
+      clearTimeout(timer);
     };
-  }, [accountId, matched, code, getToken, ask, onSeat]);
+  }, [accountId, matched, code, ask, enter, onSeat, tries]);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     saveName(name);
-    void ask('join', name.trim());
+    void enter('join', name.trim());
   };
 
-  if (!info) {
+  if (!info || pending) {
     return (
       <Message title={problem ? 'This table will not open' : `Table ${code}`}>
         {problem ? (
@@ -135,12 +163,20 @@ function Join({ code, onSeat }: { code: string; onSeat: (session: string) => voi
     );
   }
   return (
-    <Message title={`Join table ${code}`}>
+    <Message title={`Join table ${code}`} account>
       <p>
         {rulesName(info.rules)}, {info.players_joined} of {info.num_players} seats taken.{' '}
         {!info.joinable &&
           (info.phase === 'lobby' ? 'You can still watch.' : 'The game has already started, but you can watch.')}
       </p>
+      {client && status === 'ready' && !account && (
+        <p>
+          Do you have a seat here already?{' '}
+          <a href={client.loginUrl()} className="inline-flex items-center underline underline-offset-4 touch:min-h-11">
+            Sign in to get back to it
+          </a>
+        </p>
+      )}
       <form onSubmit={submit} className="space-y-4">
         {account ? (
           <p>Playing as {account.name}.</p>
@@ -163,7 +199,7 @@ function Join({ code, onSeat }: { code: string; onSeat: (session: string) => voi
         )}
         <div className="flex flex-wrap gap-2">
           {info.joinable && (
-            <Button size="lg" type="submit" disabled={busy || (status === 'connecting' && !waited)}>
+            <Button size="lg" type="submit" disabled={busy}>
               Take a seat
             </Button>
           )}
@@ -174,7 +210,7 @@ function Join({ code, onSeat }: { code: string; onSeat: (session: string) => voi
             disabled={busy}
             onClick={() => {
               saveName(name);
-              void ask('spectate', name.trim());
+              void enter('spectate', name.trim());
             }}
           >
             Just watch
@@ -232,20 +268,22 @@ function Notices({ notes }: { notes: (string | false | null)[] }) {
   );
 }
 
+/** The token for a seat that belongs to no account. */
+const nobody = async () => null;
+
 /** Set while someone is on their way back through a party link, until a table lets them in. */
 let returning = false;
 
-function Seated({ code, session, onLost }: { code: string; session: string; onLost: () => void }) {
+function Seated({ code, held, onLost }: { code: string; held: HeldSeat; onLost: () => void }) {
+  const { session, account: owner } = held;
   const { meta, unreachable, retry } = useOnline();
-  const { status, getToken } = useAccount();
+  const { account, client, needToken } = useAccount();
   const [settings, update] = useSettings();
-  const waited = useWaited();
-  // A seat may belong to an account, so give it a moment to say who this is.
-  const known = meta !== null && (!meta.accounts || status === 'ready' || status === 'unavailable' || waited);
+  const known = meta !== null && (!owner || !meta.accounts || client !== null);
   const { link, room, you, game, problem, updating, send, act, reconnect } = useRoom(
     code,
     session,
-    getToken,
+    owner ? needToken : nobody,
     known,
   );
   useEffect(() => {
@@ -254,7 +292,7 @@ function Seated({ code, session, onLost }: { code: string; session: string; onLo
     return () => clearTimeout(timer);
   }, [unreachable, retry]);
   const navigate = useNavigate();
-  const [partyLink, setPartyLink] = useState(() => partyLinkFor(code));
+  const [partyLink, setPartyLink] = useState(held.partyLink);
   const [returned, setReturned] = useState(returning);
   const party = room?.party;
   const myName = you === null ? undefined : room?.players[you]?.name;
@@ -262,8 +300,8 @@ function Seated({ code, session, onLost }: { code: string; session: string; onLo
     if (!party) return;
     const path = `/party/${party}${myName ? `#name=${encodeURIComponent(myName)}` : ''}`;
     setPartyLink(path);
-    holdRoom(code, session, path);
-  }, [party, myName, code, session]);
+    holdRoom(code, session, owner, path);
+  }, [party, myName, code, session, owner]);
   useEffect(() => {
     if (link.state === 'gone') forgetRoom(code);
     if (link.state !== 'open') return;
@@ -284,6 +322,14 @@ function Seated({ code, session, onLost }: { code: string; session: string; onLo
     return () => document.removeEventListener('visibilitychange', go);
   }, [goBack, navigate]);
 
+  // Back at once when the owner of the seat signs in, in this tab or another.
+  const shut = useRef(false);
+  shut.current = link.state === 'refused' || link.state === 'signed_out';
+  const mine = !!account && account.id === owner;
+  useEffect(() => {
+    if (mine && shut.current) reconnect();
+  }, [mine, reconnect]);
+
   if (link.state === 'gone' && !goBack) {
     return (
       <Message title="You are not at this table">
@@ -299,35 +345,66 @@ function Seated({ code, session, onLost }: { code: string; session: string; onLo
       </Message>
     );
   }
-  if (link.state === 'refused' || link.state === 'replaced') {
+  if (link.state === 'signed_out') {
     return (
-      <Message
-        title={link.state === 'replaced' ? 'This table is open somewhere else' : 'This seat is not yours to open'}
-      >
-        <p role="alert">
-          {link.state === 'refused'
-            ? link.reason
-            : 'You opened it in another tab or on another device. Only one can play at a time.'}
-        </p>
-        <Button onClick={reconnect}>{link.state === 'replaced' ? 'Play here instead' : 'Try again'}</Button>
+      <Message title="Sign in to get back to your seat">
+        <p role="alert">It belongs to your account and is kept for you.</p>
+        <div className="flex flex-wrap gap-2">
+          {client && (
+            <Button asChild>
+              <a href={client.loginUrl()}>Sign in</a>
+            </Button>
+          )}
+          <Button variant="outline" onClick={onLost}>
+            Join without it
+          </Button>
+        </div>
       </Message>
     );
   }
+  if (link.state === 'refused') {
+    return (
+      <Message title="This seat is not yours to open" account>
+        <p role="alert">
+          {mine ? 'Your account was not accepted.' : 'This seat belongs to another account. Sign in with that one to get back to it.'}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={reconnect}>Try again</Button>
+          <Button variant="outline" onClick={onLost}>
+            Join without it
+          </Button>
+        </div>
+      </Message>
+    );
+  }
+  if (link.state === 'replaced') {
+    return (
+      <Message title="This table is open somewhere else">
+        <p role="alert">You opened it in another tab or on another device. Only one can play at a time.</p>
+        <Button onClick={reconnect}>Play here instead</Button>
+      </Message>
+    );
+  }
+  const unsure = link.state === 'reconnecting' && link.account;
   if (!room) {
     return (
       <Message title={`Table ${code}`}>
         <p role="status">
-          {unreachable || link.state === 'reconnecting'
-            ? 'The server cannot be reached. Trying again…'
-            : 'Taking you to the table…'}
+          {unsure
+            ? 'Your account cannot be checked right now, and your seat belongs to it. Trying again…'
+            : unreachable || link.state === 'reconnecting'
+              ? 'The server cannot be reached. Trying again…'
+              : 'Taking you to the table…'}
         </p>
       </Message>
     );
   }
-  const offline = link.state !== 'open';
+  const offline =
+    link.state !== 'open' &&
+    (unsure ? 'Your account cannot be checked right now. Trying again…' : 'You are offline. Reconnecting…');
   const lobbyNotice = (
     <Notices
-      notes={[offline && 'You are offline. Reconnecting…', updating && 'The server is updating. One moment…', problem]}
+      notes={[offline, updating && 'The server is updating. One moment…', problem]}
     />
   );
   if (room.phase === 'lobby' || !game) {
@@ -375,7 +452,8 @@ function OnlineTable({
   game: OnlineGame;
   problem: string | null;
   updating: boolean;
-  offline: boolean;
+  /** What to say while there is no connection. */
+  offline: string | false;
   settings: Settings;
   update: (change: Partial<Settings>) => void;
 } & Pick<ReturnType<typeof useRoom>, 'send' | 'act'>) {
@@ -414,7 +492,7 @@ function OnlineTable({
         notice={
           <Notices
             notes={[
-              offline && 'You are offline. Reconnecting…',
+              offline,
               updating && 'The server is updating. Your move goes through in a moment.',
               you === null && 'You are watching. Everyone’s hand stays hidden.',
               !!seat?.forfeited && 'You were away too long, so a bot plays your seat for the rest of this game.',
@@ -478,11 +556,58 @@ export default function RoomRoute() {
   return <Table key={code} code={code} />;
 }
 
+/** The seat of whoever is signed in, if this browser holds a different one at this table. */
+function useOtherSeat(code: string, held: HeldSeat | null): string | null {
+  const { account, ask } = useAccount();
+  const id = account?.id;
+  const [found, setFound] = useState<{ id: string; session: string } | null>(null);
+  const foreign = held !== null && id !== undefined && held.account !== id;
+  useEffect(() => {
+    if (!foreign) return;
+    let current = true;
+    // Without an answer they go on with the seat they hold.
+    seatOf(ask, code).then((session) => current && session && setFound({ id, session }), () => {});
+    return () => {
+      current = false;
+    };
+  }, [code, foreign, id, ask]);
+  return foreign && found?.id === id ? found.session : null;
+}
+
 function Table({ code }: { code: string }) {
-  const [session, setSession] = useState(() => sessionFor(code));
-  return session ? (
-    <Seated key={session} code={code} session={session} onLost={() => setSession(null)} />
-  ) : (
-    <Join code={code} onSeat={setSession} />
-  );
+  const { account } = useAccount();
+  const id = account?.id ?? null;
+  const [held, setHeld] = useState(() => heldSeat(code));
+  const [kept, setKept] = useState(false);
+  const other = useOtherSeat(code, held);
+  const look = useCallback(() => setHeld(heldSeat(code)), [code]);
+  const change = useCallback(() => {
+    if (!other) return;
+    holdRoom(code, other, id);
+    look();
+  }, [other, code, id, look]);
+  // The seat of another account is no use to them, and that account can always get it back.
+  const useless = other !== null && !!held?.account;
+  useEffect(() => {
+    if (useless) change();
+  }, [useless, change]);
+
+  if (!held) return <Join code={code} onSeat={look} />;
+  if (other && !held.account && !kept) {
+    return (
+      <Message title="Which seat do you want?">
+        <p>
+          Your account has a seat at this table. This browser has another one, taken without an account. If you change
+          seats, the other one is given up here.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={change}>Play as {account?.name}</Button>
+          <Button variant="outline" onClick={() => setKept(true)}>
+            Keep the other seat
+          </Button>
+        </div>
+      </Message>
+    );
+  }
+  return <Seated key={held.session} code={code} held={held} onLost={() => setHeld(null)} />;
 }

@@ -83,19 +83,19 @@ function Page() {
 
 /** Sends finished games to the account's history whenever that may work. */
 function HistorySender() {
-  const { account, status, getToken } = useAccount();
+  const { account, status, client, getToken } = useAccount();
   const { id, kind } = account ?? {};
   const ready = status === 'ready';
   useEffect(() => {
-    if (!ready || !id || !kind) return;
-    remember({ id, kind });
-    if (kind === 'full') void flush(id, getToken, true);
+    if (!ready) return;
+    remember(id && kind ? { id, kind } : null);
+    if (id && kind === 'full') void flush(id, getToken, true);
   }, [ready, id, kind, getToken]);
   useEffect(() => {
-    // Without a connection, asking for a token is what brings it back.
     const send = () => {
       if (kind === 'full' && id) void flush(id, getToken);
-      else if (!id && waiting().length) void getToken();
+      // After an outage this tries at once. Otherwise it does nothing.
+      if (waiting().length) void client?.start();
     };
     const seen = () => document.visibilityState === 'visible' && send();
     window.addEventListener('online', send);
@@ -104,7 +104,7 @@ function HistorySender() {
       window.removeEventListener('online', send);
       document.removeEventListener('visibilitychange', seen);
     };
-  }, [id, kind, getToken]);
+  }, [id, kind, client, getToken]);
   return null;
 }
 
@@ -144,7 +144,7 @@ export function App() {
   return (
     <ErrorBoundary>
       <OnlineProvider>
-        <BrowserRouter>
+        <BrowserRouter basename={import.meta.env.BASE_URL}>
           <Routes>
             <Route element={<Page />}>
               <Route index element={<HomeRoute />} />

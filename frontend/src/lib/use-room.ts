@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ClientMessage, RoomState, ServerMessage } from '@/lib/server';
+import { BASE } from '@/lib/paths';
+import { SignedOut, type ClientMessage, type RoomState, type ServerMessage } from '@/lib/server';
 import type { GameView, PlayerAction } from '@/types';
 
 /** Close codes the server uses. */
 const POLICY = 1008;
 const RESTART = 1012;
+/** The server cannot check anyone's account right now. */
+const TRY_AGAIN = 1013;
 const REVOKED = 4401;
 const GONE = 4404;
 const REPLACED = 4409;
@@ -24,7 +27,11 @@ export interface OnlineGame {
 }
 
 export type Link =
-  { state: 'connecting' | 'open' | 'reconnecting' | 'replaced' } | { state: 'refused'; reason: string }
+  | { state: 'connecting' | 'open' | 'replaced' }
+  /** `account` means that the player's account cannot be checked. */
+  | { state: 'reconnecting'; account: boolean }
+  /** The seat belongs to an account: to another one, or nobody is signed in. */
+  | { state: 'refused' | 'signed_out' }
   /** `told` means it happened while they were here. */
   | { state: 'gone'; reason: string; told: boolean };
 
@@ -37,6 +44,7 @@ export function retryDelay(attempt: number): number {
 export function useRoom(
   code: string,
   session: string | null,
+  /** Null for a seat without an account. Fails while there is no token for one with an account. */
   getToken: (force?: boolean) => Promise<string | null>,
   /** False until it is known whether accounts are on. */
   enabled: boolean,
@@ -67,6 +75,8 @@ export function useRoom(
     let over = false;
     let attempt = 0;
     let refusals = 0;
+    /** The account could not be checked the last time. */
+    let unsure = false;
     let waiting = 0;
     let resend = 0;
     let silence = 0;
@@ -75,17 +85,27 @@ export function useRoom(
     let fresh = false;
 
     const again = (delay: number) => {
-      setLink({ state: 'reconnecting' });
+      setLink({ state: 'reconnecting', account: unsure });
       clearTimeout(waiting);
       waiting = window.setTimeout(() => void connect(), delay);
     };
     const connect = async () => {
       clearTimeout(waiting);
       waiting = 0;
-      const token = await getToken(refusals > 0);
+      let token: string | null;
+      try {
+        token = await getToken(refusals > 0 || unsure);
+      } catch (error) {
+        if (over) return;
+        if (error instanceof SignedOut) return setLink({ state: 'signed_out' });
+        unsure = true;
+        again(retryDelay(attempt));
+        attempt += 1;
+        return;
+      }
       if (over) return;
       const scheme = window.location.protocol === 'https:' ? 'wss' : 'ws';
-      const ws = new WebSocket(`${scheme}://${window.location.host}/api/rooms/${encodeURIComponent(code)}/ws`);
+      const ws = new WebSocket(`${scheme}://${window.location.host}${BASE}/api/rooms/${encodeURIComponent(code)}/ws`);
       socket.current = ws;
       fresh = true;
       // The session goes in the first message, so it never appears in a URL.
@@ -104,13 +124,12 @@ export function useRoom(
         return setLink({ state: 'gone', reason: farewell || 'This table is no longer open.', told: farewell !== '' });
       }
       if (why === REPLACED) return setLink({ state: 'replaced' });
+      unsure = why === TRY_AGAIN;
       if (why === POLICY || why === REVOKED) {
         refusals += 1;
-        if (refusals < 3 && why === POLICY) return again(retryDelay(refusals));
-        return setLink({
-          state: 'refused',
-          reason: 'This seat belongs to an account. Sign in as the player who sat down, then try again.',
-        });
+        // A new token may do, or it turns out that nobody is signed in anymore.
+        if (refusals < 3) return again(retryDelay(refusals));
+        return setLink({ state: 'refused' });
       }
       again(why === RESTART ? 1000 : retryDelay(attempt));
       attempt += 1;
@@ -122,6 +141,7 @@ export function useRoom(
         case 'RoomState':
           attempt = 0;
           refusals = 0;
+          unsure = false;
           setLink({ state: 'open' });
           setRoom(message.state);
           setYou(message.you);

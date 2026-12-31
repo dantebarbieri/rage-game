@@ -72,9 +72,12 @@ jobs:
         run: |
           docker build -f docker/frontend.Dockerfile -t rage-frontend .
           docker compose up -d --no-build --wait
-          curl -fsS http://localhost:8080/api/meta
-          curl -fsSI http://localhost:8080/replay/some-game | grep -i 'cache-control: no-cache'
-          curl -fsSI http://localhost:8080/sw.js | grep -i 'cache-control: no-cache'
+      - name: Serve it with and without the prefix
+        run: bash scripts/check-frontend.sh http://localhost:8080
+      - name: Keep private links out of the log
+        run: |
+          docker compose stop backend
+          bash scripts/check-frontend.sh http://localhost:8080 docker compose logs frontend
 
   # The page imports the WASM build, so that comes first.
   frontend:

@@ -12,6 +12,7 @@ import {
   api,
   forgetRoom,
   heldRooms,
+  heldSeat,
   holdRoom,
   savedName,
   saveName,
@@ -29,16 +30,19 @@ const PHASES: Record<RoomInfo['phase'], string> = {
 
 /** Tables with a place kept for this browser, or for the signed-in account. */
 function YourTables() {
-  const { account, getToken } = useAccount();
+  const { account, ask } = useAccount();
   const id = account?.id;
   const [rooms, setRooms] = useState<RoomInfo[]>([]);
   useEffect(() => {
     let current = true;
     void (async () => {
-      const token = id ? await getToken() : null;
-      if (token) {
-        const mine = await api<MyRoom[]>('/me/rooms', token).catch(() => []);
-        for (const room of mine) holdRoom(room.room_code, room.session_token);
+      const mine = id
+        ? await ask(async (token) => (token ? await api<MyRoom[]>('/me/rooms', token) : [])).catch(() => [])
+        : [];
+      for (const { room_code, session_token } of mine) {
+        // A seat taken with only a name is not given up unasked. The table's page asks.
+        const held = heldSeat(room_code);
+        if (!held || held.account) holdRoom(room_code, session_token, id);
       }
       const found = await Promise.all(
         heldRooms().map((code) =>
@@ -53,7 +57,7 @@ function YourTables() {
     return () => {
       current = false;
     };
-  }, [id, getToken]);
+  }, [id, ask]);
   if (rooms.length === 0) return null;
   return (
     <section aria-labelledby="your-tables" className="space-y-3">
@@ -81,7 +85,7 @@ function YourTables() {
 
 export default function OnlineRoute() {
   const { unreachable, retry } = useOnline();
-  const { account, getToken } = useAccount();
+  const { account, ask } = useAccount();
   const navigate = useNavigate();
   const [name, setName] = useState(savedName);
   const [rules, setRules] = useState(gameInfo().defaults);
@@ -96,13 +100,13 @@ export default function OnlineRoute() {
     setProblem(null);
     try {
       saveName(name);
-      const grant = await api<SeatGrant>('/rooms', await getToken(), {
-        player_name: name.trim(),
-        num_players: seats,
-        rules,
+      const room_code = await ask(async (token, owner) => {
+        const body = { player_name: name.trim(), num_players: seats, rules };
+        const grant = await api<SeatGrant>('/rooms', token, body);
+        holdRoom(grant.room_code, grant.session_token, owner);
+        return grant.room_code;
       });
-      holdRoom(grant.room_code, grant.session_token);
-      navigate(`/rooms/${grant.room_code}`);
+      navigate(`/rooms/${room_code}`);
     } catch (error) {
       setProblem(errorText(error));
       setBusy(false);
@@ -112,7 +116,7 @@ export default function OnlineRoute() {
     e.preventDefault();
     saveName(name);
     // People paste the whole link as often as the code.
-    const wanted = code.trim().split('/').at(-1)!.toUpperCase();
+    const wanted = code.trim().replace(/[?#].*$/, '').replace(/\/+$/, '').split('/').at(-1)!.toUpperCase();
     if (wanted) navigate(`/rooms/${encodeURIComponent(wanted)}`);
   };
 

@@ -3,6 +3,7 @@
  * wait in this browser until the server has taken them.
  */
 import { inspectSave } from '@/lib/engine';
+import { BASE } from '@/lib/paths';
 import type { GameSeed, PlayerAction, RuleOptions, Seat } from '@/types';
 
 const KEY = 'rage.history-queue';
@@ -93,10 +94,10 @@ export function enqueue(submission: Submission, player: Player | null): void {
   store([...list, { submission, owner, tries: 0, next: 0 }]);
 }
 
-/** Remember who plays here, for games that end while no account is connected. */
-export function remember(player: Player): void {
+/** Remember who plays here, for games that end while no account is connected. `null` is someone who is signed out. */
+export function remember(player: Player | null): void {
   try {
-    if (player.kind === 'full') localStorage.setItem(OWNER_KEY, player.id);
+    if (player?.kind === 'full') localStorage.setItem(OWNER_KEY, player.id);
     else localStorage.removeItem(OWNER_KEY);
   } catch {
     // Without it, those games ask whose they are.
@@ -111,12 +112,15 @@ export function settle(owner: string | null): void {
   store(waiting().flatMap((w) => (w.owner ? [w] : owner ? [{ ...w, owner }] : [])));
 }
 
+/** Gets a token, but none of another account's, as someone else may have signed in meanwhile. */
+type GetToken = (force: boolean, owner: string) => Promise<string | null>;
+
 /** Whether the server is done with a submission, whatever it decided. */
-async function deliver(submission: Submission, getToken: (force?: boolean) => Promise<string | null>) {
+async function deliver(submission: Submission, owner: string, getToken: GetToken) {
   for (const force of [false, true]) {
-    const token = await getToken(force);
+    const token = await getToken(force, owner);
     if (!token) return false;
-    const res = await fetch('/api/history/local', {
+    const res = await fetch(`${BASE}/api/history/local`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       body: JSON.stringify(submission),
@@ -131,11 +135,7 @@ let running = false;
 let again: (() => Promise<void>) | null = null;
 
 /** Send this account's games one at a time: those that are due, or all of them once it has just connected. */
-export async function flush(
-  owner: string,
-  getToken: (force?: boolean) => Promise<string | null>,
-  all = false,
-): Promise<void> {
+export async function flush(owner: string, getToken: GetToken, all = false): Promise<void> {
   if (running) {
     if (all) again = () => flush(owner, getToken, true);
     return;
@@ -144,7 +144,7 @@ export async function flush(
   try {
     for (const { submission } of waiting().filter((w) => w.owner === owner && (all || w.next <= Date.now()))) {
       const id = submission.client_game_id;
-      const done = await deliver(submission, getToken).catch(() => false);
+      const done = await deliver(submission, owner, getToken).catch(() => false);
       store(
         waiting().flatMap((w) => {
           if (w.submission.client_game_id !== id) return [w];

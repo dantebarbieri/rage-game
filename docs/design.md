@@ -306,7 +306,8 @@ and for a hand that was shown.
   own `RoomState` and its own `GameView`. There is no broadcast to filter wrongly, and no
   separate news of a challenge, a shown hand or a missed deadline.
 - Replays exist only after a game ends. If anyone played with an account, only those accounts
-  may open it, and everyone else gets the same 404 as for an unknown game.
+  may open it, and everyone else gets the same 404 as for an unknown game. The table offers it
+  only to them.
 - Seeds, hands and verdicts are never logged and never sent to accounts during a game.
 - The session token is sent in the first WebSocket message, never in a URL.
 - Bots wait equally long after a suspicious play whether or not it was legal.
@@ -345,9 +346,22 @@ Only matchmaking makes rated games, always with the default settings. Casual gam
 settings are reported as the variant `custom`. A finished game against bots in the browser is
 sent to the player's history. The server replays it and refuses it if any move was illegal.
 
+Accounts live at `/accounts` on the same host, and the page asks there who is signed in. Someone
+who is not plays casual games by name, and only becomes a guest by choosing to. Matchmaking,
+history and the list of one's tables need an account. A seat taken with one can only be opened by
+it; the browser remembers whose it is and asks for that sign-in. If accounts or the check of a
+token is out of reach, the page waits and tries again. It never falls back to a name for someone
+it knows.
+
 [calibration.md](calibration.md) says how the bots got their ratings.
 
 ### Deployment
+
+The page lives at `/rage/` on a host it shares with other games and with accounts. The proxy in
+front removes `/rage` from every request, so nginx and the server see paths from the root. nginx
+also takes them with the prefix, for `docker compose` without that proxy. Its log leaves out
+whatever may be private in an address: queries, referrers and all that follows `/shared/`.
+`scripts/check-frontend.sh` checks a running nginx.
 
 `docker/` builds two images. nginx serves the site and passes `/api/` to `backend:8080`. The
 server runs as 65534:65534 and keeps `game.db` in `/data`. It finds the address of a visitor in
@@ -360,7 +374,7 @@ server runs as 65534:65534 and keeps `game.db` in `/data`. It finds the address 
 | `STATE_DIR` | `/data` | Without it, games are lost on a restart. Accounts need it |
 | `ADMIN_ADDR` | `127.0.0.1:9090` | Used by `game-admin`. Empty turns it off |
 | `RUST_LOG` | `rage_server=info,tower_http=info` | |
-| `ACCOUNTS_INTERNAL_URL`, `ACCOUNTS_PUBLIC_URL`, `ACCOUNTS_GAME_ID`, `ACCOUNTS_CREDENTIAL_FILE` | unset | All are needed for accounts |
+| `ACCOUNTS_INTERNAL_URL`, `ACCOUNTS_PUBLIC_URL`, `ACCOUNTS_GAME_ID`, `ACCOUNTS_CREDENTIAL_FILE` | unset | All are needed for accounts. The public one is the bare address of the host, without a path |
 
 `game-admin` in the server's image offers `quiesce [--ttl S]`, `release`, `status`,
 `drain on|off`, `check-compat [--state-dir DIR] [--json]` and

@@ -10,6 +10,7 @@ import { RulePicker } from '@/components/rule-picker';
 import { ImportSave } from '@/components/import-save';
 import { Button } from '@/components/ui/button';
 import { Input, NativeSelect } from '@/components/ui/field';
+import { BOT_NAMES, nameBots } from '@/lib/bot-names';
 import { errorText, gameInfo, LocalGame, ruleInfo } from '@/lib/engine';
 import { deleteGame, exportGame, getGame, listGames, newGameId, setReplay, storeGame } from '@/lib/saves';
 import { useSettings } from '@/lib/settings';
@@ -20,7 +21,6 @@ import { rulesName } from '@/lib/rules-text';
 import { listNames } from '@/lib/table';
 import type { RuleOptions, Seat } from '@/types';
 
-const BOT_NAMES = ['Mia', 'Leo', 'Zoe', 'Max', 'Eva', 'Sam', 'Ivy', 'Ben'];
 const SETUP_KEY = 'rage.setup';
 /** Company for someone who has just started. */
 const PLAIN = 'Steady';
@@ -143,6 +143,7 @@ function SavedGames({ version, refresh }: { version: number; refresh: () => void
 export function PlayRoute() {
   const [setup, setSetup] = useState<Setup>(readSetup);
   const [settings, update] = useSettings();
+  const { account } = useAccount();
   const [version, setVersion] = useState(0);
   const [problem, setProblem] = useState<string | null>(null);
   const navigate = useNavigate();
@@ -151,16 +152,16 @@ export function PlayRoute() {
   const { seats } = setup;
   const people = seats.filter((s) => s.strategy === null).length;
 
-  const setSeat = (at: number, change: Partial<Seat>) =>
-    setSetup({ ...setup, seats: seats.map((s, i) => (i === at ? { ...s, ...change } : s)) });
-  const addSeat = () => {
-    const name = BOT_NAMES.find((n) => !seats.some((s) => s.name === n)) ?? `Player ${seats.length + 1}`;
-    setSetup({ ...setup, seats: [...seats, { name, strategy: PLAIN }] });
-  };
+  const setName = (at: number, name: string) =>
+    setSetup({ ...setup, seats: seats.map((s, i) => (i === at ? { ...s, name } : s)) });
+  const setPlayer = (at: number, strategy: string | null) =>
+    setSetup({ ...setup, seats: nameBots(seats.map((s, i) => (i === at ? { ...s, strategy } : s))) });
+  const addSeat = () => setSetup({ ...setup, seats: nameBots([...seats, { name: '', strategy: PLAIN }]) });
 
   const start = () => {
     try {
-      const named = seats.map((s, i) => ({ ...s, name: s.name.trim() || `Player ${i + 1}` }));
+      const seated = seats.map((s, i) => (s.strategy ? s : { ...s, name: s.name.trim() || `Player ${i + 1}` }));
+      const named = nameBots(seated, account ? [account.name] : []).map((s) => ({ ...s, name: s.name.trim() }));
       const game = LocalGame.create(setup.rules, named);
       const id = newGameId();
       if (!storeGame(id, game.save()))
@@ -200,13 +201,13 @@ export function PlayRoute() {
                           aria-label={`Name of player ${i + 1}`}
                           value={seat.name}
                           maxLength={16}
-                          onChange={(e) => setSeat(i, { name: e.target.value })}
+                          onChange={(e) => setName(i, e.target.value)}
                         />
                         <NativeSelect
                           className="grow basis-40"
                           aria-label={`Who plays seat ${i + 1}`}
                           value={seat.strategy ?? ''}
-                          onChange={(e) => setSeat(i, { strategy: e.target.value || null })}
+                          onChange={(e) => setPlayer(i, e.target.value || null)}
                         >
                           <option value="">Person</option>
                           <BotOptions bots={strategies} />
@@ -329,7 +330,7 @@ export function GameRoute() {
   }
   const again = () => {
     const next = newGameId();
-    storeGame(next, LocalGame.create(game.view(null).rules, game.seats).save());
+    storeGame(next, LocalGame.create(game.view(null).rules, nameBots(game.seats, account ? [account.name] : [])).save());
     navigate(`/play/${next}`);
   };
   return (

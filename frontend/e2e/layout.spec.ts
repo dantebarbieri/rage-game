@@ -59,6 +59,7 @@ for (const players of [2, 4, 8]) {
 
     await page.getByRole('button', { name: 'Scores' }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
+    await expect(page.getByRole('list', { name: 'Bots at this table' }).getByRole('listitem')).toHaveCount(players - 1);
     expect(await findings(page), 'scores').toEqual([]);
     await page.getByRole('button', { name: 'Close' }).click();
     await page.getByRole('button', { name: 'Options' }).click();

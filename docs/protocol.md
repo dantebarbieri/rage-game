@@ -251,6 +251,8 @@ Reconnect after any other close too, with growing pauses.
 ```
 
 - `you` is the receiver's seat, or null for someone watching. It can change in the lobby.
+- Every bot has a name of its own at the table; `strategy` says which bot it is. In the lobby a
+  bot changes its name if a person with the same one sits down.
 - `creator` is the seat of the host. If the host is gone for ten seconds, someone else hosts.
 - `turn_timer_secs` is null when the turn timer is off.
 - `away`: a bot (Steady) plays for this person until they are back.

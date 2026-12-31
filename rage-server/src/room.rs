@@ -17,6 +17,7 @@ use uuid::Uuid;
 
 use crate::accounts::{self, Accounts, SeatAccount};
 use crate::blocking::blocking;
+use crate::bot_names::{BOT_NAMES, free_name, same_name};
 use crate::bundle::{self, REPLAY_FORMAT};
 use crate::history::{self, HistoryInput};
 use crate::messages::{LobbyPlayer, LobbySpectator, PlayerSlotType, RoomLobbyState, ServerMessage};
@@ -30,8 +31,6 @@ use crate::strategies;
 
 pub const MIN_PLAYERS: usize = Rules::MIN_PLAYERS;
 pub const MAX_PLAYERS: usize = Rules::MAX_PLAYERS;
-/// Short, because eight names share a phone's width.
-const BOT_NAMES: [&str; MAX_PLAYERS] = ["Mia", "Leo", "Zoe", "Max", "Eva", "Sam", "Ivy", "Kai"];
 
 /// Error for a commit refused because the server is quiesced for a deploy.
 /// Callers turn it into `ServerMessage::Paused` and retry.
@@ -546,6 +545,23 @@ impl Room {
             .or_else(|| at(|t| matches!(t, PlayerSlotType::Bot { .. })))
     }
 
+    /// Give every bot a name of its own. One that has it keeps it, unless a
+    /// person at the table has the same. Call this after anyone's name changes
+    /// in the lobby; during a game names stay as they are.
+    pub fn name_bots(&mut self) {
+        for i in 0..self.players.len() {
+            if !matches!(self.players[i].slot_type, PlayerSlotType::Bot { .. }) {
+                continue;
+            }
+            let others = self.players.iter().enumerate().filter(|(j, _)| *j != i);
+            let taken: Vec<&str> = others.map(|(_, p)| p.name.as_str()).collect();
+            let name = self.players[i].name.as_str();
+            if !BOT_NAMES.contains(&name) || taken.iter().any(|t| same_name(name, t)) {
+                self.players[i].name = free_name(&taken).to_string();
+            }
+        }
+    }
+
     pub fn configure_slot(&mut self, slot: usize, player_type: &str) -> Result<(), String> {
         self.in_lobby()?;
         if self.slot(slot)?.is_human() {
@@ -555,13 +571,9 @@ impl Room {
             PlayerSlot::empty()
         } else if let Some(name) = player_type.strip_prefix("Bot:") {
             strategies::for_rules(name, self.rules)?;
-            let taken = |n: &str| {
-                let mut others = self.players.iter().enumerate().filter(|(i, _)| *i != slot);
-                others.any(|(_, p)| p.name == n)
-            };
-            let free = BOT_NAMES.iter().find(|n| !taken(n));
             PlayerSlot {
-                name: free.unwrap_or(&name).to_string(),
+                // Another bot in the same seat keeps the name.
+                name: std::mem::take(&mut self.players[slot].name),
                 slot_type: PlayerSlotType::Bot {
                     strategy: name.to_string(),
                 },
@@ -570,6 +582,7 @@ impl Room {
         } else {
             return Err(format!("Unknown player type: {player_type}"));
         };
+        self.name_bots();
         self.changed()
     }
 
@@ -656,6 +669,7 @@ impl Room {
                 };
             }
         }
+        self.name_bots();
         self.changed()
     }
 
@@ -888,6 +902,7 @@ impl Room {
         for (seat, _) in std::mem::take(&mut self.forfeits) {
             self.players[seat].slot_type = PlayerSlotType::Human;
         }
+        self.name_bots();
         for p in &mut self.players {
             p.away = false;
             // Absent players get the usual lobby grace from now.

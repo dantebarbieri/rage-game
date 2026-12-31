@@ -398,6 +398,7 @@ function OnlineTable({
         problem={problem}
         timed={game.deadline !== null}
         watching={seat?.forfeited}
+        strategies={room.players.map((p) => (p.player_type.kind === 'Bot' && !p.forfeited ? p.player_type.strategy : null))}
         seatNotes={room.players.map((p) =>
           p.forfeited ? 'Left' : p.away ? 'Away' : p.player_type.kind === 'Human' && !p.connected ? 'Offline' : null,
         )}

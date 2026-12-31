@@ -259,6 +259,15 @@ tasks to another thread first (`blocking.rs`). Bots think there too. The room st
 meanwhile, so its moves keep their order, and a move that cannot be saved is undone.
 `tests/one_worker.rs` checks this with a single worker thread.
 
+### Names of bots
+
+Every bot gets a short name of its own, so three of a kind can be told apart. A name goes to
+nobody twice, whatever the case, and people come first: a bot takes another name if someone
+with its own sits down, or if a matched player's real name arrives. That happens only before
+the deal. During a game names stay as they are, also through a restart and in the replay, and
+a seat that a bot takes over keeps the person's name. Ratings and history know bots by their
+strategy and bot account, never by these names.
+
 ### Secrecy online
 
 - **No message describes a move.** A socket wakes when its room changes and is sent only its

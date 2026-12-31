@@ -90,7 +90,9 @@ impl Strategy for Steady {
                       at its own cards and the current trick."
                 .into(),
             complexity: Complexity::Low,
-            bidding: "Adds up the chance of each card to win a trick and rounds the sum.".into(),
+            bidding: "Adds up the chance of each card to win a trick and rounds the sum. Counts \
+                      on its best card being led when it starts."
+                .into(),
             playing: "Takes tricks while the rest of its hand is too weak for its bid, and ducks \
                       while it is too strong. Gets rid of cards that could go either way."
                 .into(),
@@ -105,8 +107,7 @@ impl Strategy for Steady {
 
     fn choose_bid(&self, view: &StrategyView, _rng: &mut dyn Rng) -> usize {
         let reading = plain_reading(view);
-        let odds = reading.odds(view);
-        round_bid(odds.estimate(reading.hand, view.trump), view.hand_size)
+        round_bid(reading.estimate(view), view.hand_size)
     }
 
     fn choose_play(&self, view: &StrategyView, _rng: &mut dyn Rng) -> PlayChoice {
@@ -145,9 +146,7 @@ impl Strategy for Hothead {
 
     fn choose_bid(&self, view: &StrategyView, _rng: &mut dyn Rng) -> usize {
         let reading = plain_reading(view);
-        let odds = reading.odds(view);
-        let expected = odds.estimate(reading.hand, view.trump);
-        round_bid(1.33 * expected + 0.1, view.hand_size)
+        round_bid(1.33 * reading.estimate(view) + 0.1, view.hand_size)
     }
 
     fn choose_play(&self, view: &StrategyView, _rng: &mut dyn Rng) -> PlayChoice {
@@ -197,9 +196,7 @@ impl Strategy for Monk {
 
     fn choose_bid(&self, view: &StrategyView, _rng: &mut dyn Rng) -> usize {
         let reading = plain_reading(view);
-        let odds = reading.odds(view);
-        let expected = odds.estimate(reading.hand, view.trump);
-        round_bid(expected - 0.8, view.hand_size)
+        round_bid(reading.estimate(view) - 0.8, view.hand_size)
     }
 
     fn choose_play(&self, view: &StrategyView, _rng: &mut dyn Rng) -> PlayChoice {

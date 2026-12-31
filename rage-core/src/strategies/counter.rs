@@ -21,7 +21,7 @@ impl Strategy for Counter {
                 .into(),
             complexity: Complexity::Medium,
             bidding: "Adds up the chance of each card to win a trick, knowing which cards are \
-                      already on the table."
+                      already on the table and who starts."
                 .into(),
             playing: "Works out for each card how many higher ones are still out, then picks the \
                       play that brings its expected tricks closest to its bid."
@@ -39,8 +39,7 @@ impl Strategy for Counter {
 
     fn choose_bid(&self, view: &StrategyView, _rng: &mut dyn Rng) -> usize {
         let reading = Reading::new(view);
-        let odds = reading.odds(view);
-        round_bid(odds.estimate(reading.hand, view.trump), view.hand_size)
+        round_bid(reading.estimate(view), view.hand_size)
     }
 
     fn choose_play(&self, view: &StrategyView, _rng: &mut dyn Rng) -> PlayChoice {

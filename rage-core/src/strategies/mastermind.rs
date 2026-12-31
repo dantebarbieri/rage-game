@@ -283,8 +283,7 @@ impl Strategy for Mastermind {
 
     fn choose_bid(&self, view: &StrategyView, rng: &mut dyn Rng) -> usize {
         let reading = Reading::new(view);
-        let expected = reading.odds(view).estimate(reading.hand, view.trump);
-        let middle = round_bid(expected, view.hand_size);
+        let middle = round_bid(reading.estimate(view), view.hand_size);
         let low = middle.saturating_sub(2);
         let high = (middle + 2).min(view.hand_size);
         let values = self.compare(

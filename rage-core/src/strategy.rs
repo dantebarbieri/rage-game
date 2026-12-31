@@ -136,6 +136,11 @@ impl StrategyView<'_> {
         self.bids[self.player].unwrap_or(0)
     }
 
+    /// Who bids first and leads the first trick of the round.
+    pub fn starter(&self) -> usize {
+        (self.dealer + 1) % self.num_players
+    }
+
     /// Tricks not yet taken, the current one included.
     pub fn tricks_left(&self) -> usize {
         self.hand_size - self.tricks.len()

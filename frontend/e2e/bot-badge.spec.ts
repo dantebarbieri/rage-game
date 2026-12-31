@@ -195,13 +195,16 @@ test('a challenge and a badge do not get in each other’s way', async ({ page }
   await press(badge(page, who));
   await expect(bubble(page)).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await press(challenge);
+  // The bubble may lie over the button, and goes with a tap beside it.
+  await press(page.getByText(/^Round \d/));
   await expect(bubble(page)).toHaveCount(0);
+  await press(challenge);
   await page.getByRole('dialog').getByRole('button', { name: 'Challenge' }).click();
   await page.getByRole('dialog', { name: /hand$/ }).getByRole('button', { name: 'Go on' }).click();
   await expect(page.getByRole('button', { name: `See ${who}'s hand again` })).toBeVisible();
   await press(badge(page, who));
   await expect(bubble(page)).toBeVisible();
+  await press(page.getByText(/^Round \d/));
   await press(page.getByRole('button', { name: `See ${who}'s hand again` }));
   await expect(page.getByRole('dialog', { name: /hand$/ })).toBeVisible();
 });

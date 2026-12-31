@@ -21,12 +21,14 @@ const OnlineRoute = lazy(() => import('@/routes/online'));
 const RoomRoute = lazy(() => import('@/routes/room'));
 const PartyRoute = lazy(() => import('@/routes/party'));
 const OnlineReplayRoute = lazy(() => import('@/routes/online-replay'));
+const SharedReplayRoute = lazy(() => import('@/routes/shared-replay'));
 
 const TITLES: Record<string, string> = {
   play: 'New game',
   rules: 'How to play',
   simulator: 'Simulator',
   replay: 'Replays',
+  shared: 'Shared replay',
   online: 'Play online',
   party: 'Join the table',
 };
@@ -143,8 +145,8 @@ export function App() {
   if (!ready) return <p className="p-6">Loading…</p>;
   return (
     <ErrorBoundary>
-      <OnlineProvider>
-        <BrowserRouter basename={import.meta.env.BASE_URL}>
+      <BrowserRouter basename={import.meta.env.BASE_URL}>
+        <OnlineProvider>
           <Routes>
             <Route element={<Page />}>
               <Route index element={<HomeRoute />} />
@@ -153,6 +155,7 @@ export function App() {
               <Route path="simulator" element={<SimulatorRoute />} />
               <Route path="replay" element={<ReplayRoute />} />
               <Route path="replay/:id" element={<OnlineReplayRoute />} />
+              <Route path="shared/:token" element={<SharedReplayRoute />} />
               <Route path="online" element={<OnlineRoute />} />
               <Route path="party/:id" element={<PartyRoute />} />
               <Route path="*" element={<NotFound />} />
@@ -174,8 +177,8 @@ export function App() {
             <HistoryPrompt />
             <PwaUpdatePrompt />
           </Bars>
-        </BrowserRouter>
-      </OnlineProvider>
+        </OnlineProvider>
+      </BrowserRouter>
     </ErrorBoundary>
   );
 }

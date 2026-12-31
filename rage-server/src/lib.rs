@@ -22,6 +22,7 @@ pub mod queue;
 pub mod resume;
 pub mod room;
 pub mod session;
+pub mod shared;
 pub mod store;
 pub mod strategies;
 pub mod ws;
@@ -32,9 +33,10 @@ use std::sync::Arc;
 use axum::Router;
 use axum::extract::{ConnectInfo, DefaultBodyLimit, Path, State, WebSocketUpgrade};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
-use axum::response::{Json, Response};
+use axum::response::{IntoResponse, Json, Response};
 use axum::routing::{get, post};
 use game_accounts::auth::AuthError;
+use game_accounts::share::{ReplayShare, SHARED_HEADERS, ShareList, ShareState};
 use tower_http::compression::CompressionLayer;
 use tower_http::cors::CorsLayer;
 
@@ -55,6 +57,9 @@ pub struct AppStateInner {
     /// Rooms created, and joins tried, per client address.
     pub create_limit: Limiter<IpAddr>,
     pub join_limit: Limiter<IpAddr>,
+    /// Replay links changed, and shared replays opened, per client address.
+    pub share_limit: Limiter<IpAddr>,
+    pub shared_view_limit: Limiter<IpAddr>,
     /// Messages one socket may send per [`limits::MESSAGE_WINDOW`].
     pub message_limit: usize,
 }
@@ -65,6 +70,8 @@ impl AppStateInner {
             lobby,
             create_limit: Limiter::new(limits::MAX_CREATES, limits::IP_WINDOW),
             join_limit: Limiter::new(limits::MAX_JOINS, limits::IP_WINDOW),
+            share_limit: Limiter::new(limits::MAX_SHARES, limits::IP_WINDOW),
+            shared_view_limit: Limiter::new(limits::MAX_SHARED_VIEWS, limits::IP_WINDOW),
             message_limit: limits::MAX_MESSAGES,
             shutdown: tokio::sync::watch::channel(false).0,
             local_history_limit: Limiter::new(
@@ -87,6 +94,12 @@ pub fn build_app(state: AppState, cors_origin: Option<HeaderValue>) -> Router {
         .route("/party/{party_id}", get(party_info).post(join_party))
         .route("/replays/{local_ref}", get(replay_bundle))
         .route(
+            "/replays/{local_ref}/share",
+            get(share_state).post(start_sharing).delete(stop_sharing),
+        )
+        .route("/shares", get(my_shares))
+        .route("/shared/{token}", get(shared_replay))
+        .route(
             "/history/local",
             post(submit_local_game).layer(DefaultBodyLimit::max(local_history::MAX_BODY_BYTES)),
         )
@@ -101,7 +114,7 @@ pub fn build_app(state: AppState, cors_origin: Option<HeaderValue>) -> Router {
     if let Some(origin) = cors_origin {
         let cors = CorsLayer::new()
             .allow_origin(origin)
-            .allow_methods([Method::GET, Method::POST])
+            .allow_methods([Method::GET, Method::POST, Method::DELETE])
             .allow_headers([header::CONTENT_TYPE, header::AUTHORIZATION]);
         app = app.layer(cors);
     }
@@ -354,8 +367,74 @@ pub fn spawn_maintenance(state: AppState) {
     });
 }
 
-/// Replay bundle for a finished game. 404 while the game is still
-/// live or if the ref is unknown. When any human seat had an account, the
+/// A finished game as it is stored.
+struct FinishedGame {
+    bundle: Vec<u8>,
+    seats: Vec<store::SeatRecord>,
+    config: store::GameConfig,
+    /// Played in a browser and handed in for the history.
+    on_device: bool,
+}
+
+fn no_replay() -> Refusal {
+    (StatusCode::NOT_FOUND, "Replay not found".to_string())
+}
+
+/// 404 while the game is still live or if the ref is unknown.
+async fn finished_game(state: &AppState, local_ref: &str) -> Result<FinishedGame, Refusal> {
+    let store = state.lobby.store.clone();
+    let lookup_ref = local_ref.to_string();
+    let (bundle, seats, on_device) = tokio::task::spawn_blocking(move || {
+        let Some(bundle) = store.replay_bundle(&lookup_ref)? else {
+            return Ok::<_, rusqlite::Error>((None, None, false));
+        };
+        Ok((
+            Some(bundle),
+            store.game_seats(&lookup_ref)?,
+            store.local_submission(&lookup_ref)?.is_some(),
+        ))
+    })
+    .await
+    .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+    .map_err(|e| {
+        tracing::error!(%local_ref, "replay seat lookup failed: {e}");
+        lookup_failed()
+    })?;
+    let bundle = bundle.ok_or_else(no_replay)?;
+    // Fail closed: without the seat record we can't tell who may view it.
+    let Some((seats, config)) = seats else {
+        tracing::warn!(%local_ref, "replay bundle without a game record; refusing");
+        return Err(no_replay());
+    };
+    Ok(FinishedGame {
+        bundle,
+        seats,
+        config,
+        on_device,
+    })
+}
+
+fn lookup_failed() -> Refusal {
+    (
+        StatusCode::INTERNAL_SERVER_ERROR,
+        "Replay lookup failed".to_string(),
+    )
+}
+
+/// Who asks for a finished game. For someone who is not signed in, it does not
+/// exist. The other answer is that this cannot be checked right now.
+fn known_player(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> Result<game_accounts::auth::Player, Refusal> {
+    match request_player(state, headers) {
+        Ok(Some(player)) => Ok(player),
+        Err(e) if e.0 == StatusCode::SERVICE_UNAVAILABLE => Err(e),
+        _ => Err(no_replay()),
+    }
+}
+
+/// Replay bundle for a finished game. When any human seat had an account, the
 /// request must carry `Authorization: Bearer <game token>` for one of those
 /// accounts; anyone else gets the same 404, so the replay's existence is
 /// not revealed. All-anonymous games stay open (the ref is the capability).
@@ -364,48 +443,202 @@ async fn replay_bundle(
     State(state): State<AppState>,
     Path(local_ref): Path<String>,
     headers: HeaderMap,
-) -> Result<Response, (StatusCode, String)> {
-    let player = request_player(&state, &headers);
-    let not_found = || match &player {
-        Err(e) if e.0 == StatusCode::SERVICE_UNAVAILABLE => e.clone(),
-        _ => (StatusCode::NOT_FOUND, "Replay not found".to_string()),
-    };
-    let store = state.lobby.store.clone();
-    let lookup_ref = local_ref.clone();
-    let (bundle, seats) = tokio::task::spawn_blocking(move || {
-        let Some(bundle) = store.replay_bundle(&lookup_ref)? else {
-            return Ok::<_, rusqlite::Error>((None, None));
-        };
-        Ok((Some(bundle), store.game_seats(&lookup_ref)?))
-    })
-    .await
-    .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
-    .map_err(|e| {
-        tracing::error!(%local_ref, "replay seat lookup failed: {e}");
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "Replay lookup failed".to_string(),
-        )
-    })?;
-    let bundle = bundle.ok_or_else(not_found)?;
-    // Fail closed: without the seat record we can't tell who may view it.
-    let Some((seats, config)) = seats else {
-        tracing::warn!(%local_ref, "replay bundle without a game record; refusing");
+) -> Result<Response, Refusal> {
+    let player = known_player(&state, &headers);
+    let not_found = || player.as_ref().err().cloned().unwrap_or_else(no_replay);
+    let game = finished_game(&state, &local_ref)
+        .await
+        .map_err(|e| match e.0 {
+            StatusCode::NOT_FOUND => not_found(),
+            _ => e,
+        })?;
+    let viewers = history::replay_viewers(&game.seats, &game.config);
+    if !viewers.is_empty() && !player.as_ref().is_ok_and(|p| viewers.contains(&p.id)) {
         return Err(not_found());
-    };
-    let viewers = history::replay_viewers(&seats, &config);
-    if !viewers.is_empty() {
-        let known = player.as_ref().ok().and_then(Option::as_ref);
-        if !known.is_some_and(|p| viewers.contains(&p.id)) {
-            return Err(not_found());
-        }
     }
     Ok(Response::builder()
         .header(header::CONTENT_TYPE, "application/json")
         .header(header::CACHE_CONTROL, "private, no-store")
         .header(header::VARY, "Authorization")
-        .body(axum::body::Body::from(bundle))
+        .body(axum::body::Body::from(game.bundle))
         .expect("static response parts"))
+}
+
+/// Someone who played in a finished online game with an account, and may share it.
+struct Participant {
+    accounts: Arc<accounts::Accounts>,
+    game: FinishedGame,
+    local_ref: uuid::Uuid,
+    account: uuid::Uuid,
+}
+
+/// Everyone else gets the 404 of a game that does not exist, or a 503 while
+/// tokens cannot be checked.
+async fn participant(
+    state: &AppState,
+    local_ref: &str,
+    headers: &HeaderMap,
+) -> Result<Participant, Refusal> {
+    let accounts = state.lobby.accounts.clone().ok_or_else(no_replay)?;
+    let player = known_player(state, headers)?;
+    let id = local_ref.parse().map_err(|_| no_replay())?;
+    let game = finished_game(state, local_ref).await?;
+    let players = history::replay_viewers(&game.seats, &game.config);
+    // On a device people name the bots as they like, so those names are not public.
+    if game.on_device || !players.contains(&player.id) {
+        return Err(no_replay());
+    }
+    Ok(Participant {
+        accounts,
+        game,
+        local_ref: id,
+        account: player.id,
+    })
+}
+
+type ShareAnswer = Result<([(header::HeaderName, &'static str); 1], Json<ShareState>), Refusal>;
+
+fn share_answer(share: Option<ReplayShare>) -> ShareAnswer {
+    let headers = [(header::CACHE_CONTROL, "private, no-store")];
+    Ok((headers, Json(share.into())))
+}
+
+fn share_failed(e: game_accounts::RecordError) -> Refusal {
+    tracing::error!("replay link failed: {e}");
+    lookup_failed()
+}
+
+/// The public copy, or `None` if this version cannot make one.
+async fn public_copy(
+    game: FinishedGame,
+    sharer: uuid::Uuid,
+) -> Result<Option<shared::PublicReplay>, Refusal> {
+    tokio::task::spawn_blocking(move || {
+        shared::build(&game.bundle, &game.seats, &game.config, sharer)
+    })
+    .await
+    .map_err(|_| lookup_failed())
+}
+
+async fn share_state(
+    State(state): State<AppState>,
+    Path(local_ref): Path<String>,
+    headers: HeaderMap,
+) -> ShareAnswer {
+    let p = participant(&state, &local_ref, &headers).await?;
+    let store = p.accounts.client.store();
+    let share = store.replay_share(p.local_ref, p.account).await;
+    let share = share.map_err(share_failed)?;
+    // A link that is on can always be turned off.
+    if share.is_none() && public_copy(p.game, p.account).await?.is_none() {
+        return Err(no_replay());
+    }
+    share_answer(share)
+}
+
+/// All links of the signed-in account, for the history page. 404 without accounts.
+async fn my_shares(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<([(header::HeaderName, &'static str); 1], Json<ShareList>), Refusal> {
+    let accounts = state.lobby.accounts.clone().ok_or_else(|| {
+        (
+            StatusCode::NOT_FOUND,
+            "Accounts are not enabled".to_string(),
+        )
+    })?;
+    let player = request_player(&state, &headers)?
+        .ok_or((StatusCode::UNAUTHORIZED, "Sign in required".to_string()))?;
+    let shares = accounts.client.store().replay_shares(player.id).await;
+    let shares = ShareList::from(shares.map_err(share_failed)?);
+    Ok(([(header::CACHE_CONTROL, "private, no-store")], Json(shares)))
+}
+
+async fn start_sharing(
+    State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    Path(local_ref): Path<String>,
+    headers: HeaderMap,
+) -> ShareAnswer {
+    if !state.share_limit.allow(limits::client_ip(&headers, peer)) {
+        return Err(too_many());
+    }
+    let p = participant(&state, &local_ref, &headers).await?;
+    if public_copy(p.game, p.account).await?.is_none() {
+        return Err(no_replay());
+    }
+    let store = p.accounts.client.store();
+    let now = game_accounts::client::unix_now();
+    let share = store.share_replay(p.local_ref, p.account, now).await;
+    share_answer(Some(share.map_err(share_failed)?))
+}
+
+async fn stop_sharing(
+    State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    Path(local_ref): Path<String>,
+    headers: HeaderMap,
+) -> ShareAnswer {
+    if !state.share_limit.allow(limits::client_ip(&headers, peer)) {
+        return Err(too_many());
+    }
+    let p = participant(&state, &local_ref, &headers).await?;
+    let store = p.accounts.client.store();
+    let stopped = store.stop_sharing_replay(p.local_ref, p.account).await;
+    stopped.map_err(share_failed)?;
+    share_answer(None)
+}
+
+/// A replay someone made public. The contract is `docs/replay-links.md` in
+/// game-accounts.
+async fn shared_replay(
+    State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    Path(token): Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    let mut response = if state
+        .shared_view_limit
+        .allow(limits::client_ip(&headers, peer))
+    {
+        find_shared(&state, &token).await.into_response()
+    } else {
+        too_many().into_response()
+    };
+    for (name, value) in SHARED_HEADERS {
+        response
+            .headers_mut()
+            .insert(name, HeaderValue::from_static(value));
+    }
+    response
+}
+
+async fn find_shared(state: &AppState, token: &str) -> Result<Json<shared::PublicReplay>, Refusal> {
+    let stopped = || {
+        (
+            StatusCode::NOT_FOUND,
+            "This replay is not shared".to_string(),
+        )
+    };
+    let accounts = state.lobby.accounts.as_ref().ok_or_else(stopped)?;
+    let share = accounts.client.shared_replay(token).await;
+    let share = share.map_err(share_failed)?.ok_or_else(stopped)?;
+    let game = finished_game(state, &share.local_ref.to_string())
+        .await
+        .map_err(|e| {
+            if e.0 == StatusCode::NOT_FOUND {
+                stopped()
+            } else {
+                e
+            }
+        })?;
+    let copy = public_copy(game, share.account_id).await?;
+    copy.map(Json).ok_or_else(|| {
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "This replay was recorded by another version of the game".to_string(),
+        )
+    })
 }
 
 async fn meta(State(state): State<AppState>) -> Json<MetaResponse> {

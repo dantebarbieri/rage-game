@@ -9,11 +9,14 @@ export const ROBIN: Account = { id: '00000000-0000-4000-8000-000000000001', name
 export const SAM: Account = { id: '00000000-0000-4000-8000-000000000002', name: 'Sam', kind: 'full' };
 const GUEST: Account = { id: '00000000-0000-4000-8000-000000000003', name: 'Guest 12', kind: 'guest' };
 
-/** Stands in for the accounts service, and for what the game server says about it. */
-export async function signIn(page: Page, who: 'full' | 'guest' | null = 'full') {
+/**
+ * Stands in for the accounts service, and for what the game server says about it. `game` is a player
+ * whom a real server knows.
+ */
+export async function signIn(page: Page, who: 'full' | 'guest' | null = 'full', game?: { account: string; token: string }) {
   const service = {
     /** Who is signed in. */
-    account: who && (who === 'full' ? ROBIN : GUEST),
+    account: who && { ...(who === 'full' ? ROBIN : GUEST), ...(game && { id: game.account }) },
     state: { state: 'none' } as Record<string, unknown>,
     queued: null as unknown,
     saved: [] as unknown[],
@@ -57,7 +60,7 @@ export async function signIn(page: Page, who: 'full' | 'guest' | null = 'full') 
       const { scope } = request.postDataJSON() as { scope: string };
       return route.fulfill({
         json: {
-          access_token: `token-${scope}-${account.name}`,
+          access_token: game?.token ?? `token-${scope}-${account.name}`,
           expires_at: Date.now() / 1000 + seconds,
           account: { ...account, flag: 'US' },
         },

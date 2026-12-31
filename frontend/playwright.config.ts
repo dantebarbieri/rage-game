@@ -2,6 +2,8 @@ import { defineConfig, devices } from '@playwright/test';
 
 const web = `http://localhost:${process.env.WEB_PORT ?? 5185}/rage/`;
 const api = process.env.API_PORT ?? 3103;
+const shareWeb = process.env.SHARE_WEB_PORT ?? '5285';
+const shareApi = process.env.SHARE_API_PORT ?? '3203';
 
 // Real browsers against the built app: `pnpm build && pnpm test:e2e`.
 export default defineConfig({
@@ -29,6 +31,18 @@ export default defineConfig({
       url: `http://127.0.0.1:${api}/api/meta`,
       timeout: 300_000,
       env: { RAGE_PORT: String(api), ADMIN_ADDR: '', RUST_LOG: 'warn', FIXED_DEAL: '90' },
+    },
+    // A second pair with accounts switched on, for shared replays.
+    {
+      command: 'pnpm preview --bypass-lock',
+      url: `http://localhost:${shareWeb}/rage/`,
+      env: { WEB_PORT: shareWeb, API_PORT: shareApi },
+    },
+    {
+      command: `cargo run -p rage-server --example share-server -- ${shareApi}`,
+      cwd: '..',
+      url: `http://127.0.0.1:${shareApi}/api/meta`,
+      timeout: 300_000,
     },
   ],
   projects: [

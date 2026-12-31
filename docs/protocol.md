@@ -40,6 +40,9 @@ in it but a good token gets 401, so nobody loses their account without noticing.
 | `GET /api/party/{party_id}` | Describe a party's table |
 | `GET /api/me/rooms` | Tables where this account has a seat. Sign-in required |
 | `GET /api/replays/{ref}` | A finished game. Sign-in |
+| `GET`, `POST`, `DELETE /api/replays/{ref}/share` | Read, make or stop one's own link to a game. Sign-in required |
+| `GET /api/shares` | One's own links. Sign-in required |
+| `GET /api/shared/{token}` | The public copy of a shared game |
 | `POST /api/history/local` | Hand in a game played on the device. Sign-in required |
 
 Errors are a status and a sentence to show, as plain text. `/api/history/local` is the
@@ -156,6 +159,18 @@ tokens cannot be checked, everything that would be 404 is 503 for someone who se
 `save` is a complete save file for the engine's `Replay`. `history` is the engine's
 `GameHistory`. A seat may also have `account_id` and `"forfeited": true`. An abandoned game
 has `"finished": false` and `"place": null`.
+
+### Shared replays
+
+Someone who played a finished online game with an account can share it. `share` answers
+`{"url": "/shared/<token>"}`, or `{"url": null}` while it is not shared. For everyone else, and for
+games played on a device, it is a 404. `GET /api/shares` answers
+`{"shares": {"<ref>": "/shared/<token>"}}`.
+
+`GET /api/shared/{token}` needs no sign-in. It answers like the replay above, with two
+differences: `shared_by` is the seat of whoever made the link, and there is no `account_id`. Their
+name and those of bots are kept, and everyone else is "Player 2" and so on, in `seats`, `save` and
+`history` alike. It is 404 once the link has stopped, and 422 if this server cannot read the game.
 
 ### `POST /api/history/local`
 

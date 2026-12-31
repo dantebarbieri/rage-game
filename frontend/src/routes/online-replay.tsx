@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import type { SeatBot } from '@/components/game/bot-badge';
+import { botsIn, type SeatBot } from '@/components/game/bot-badge';
+import { ShareReplay } from '@/components/online/share-replay';
 import { Button } from '@/components/ui/button';
 import { useAccount, useOnline } from '@/lib/accounts';
 import { errorText, Replay } from '@/lib/engine';
@@ -30,10 +31,7 @@ export default function OnlineReplayRoute() {
         const bundle = await ask((token) => api<ReplayBundle>(`/replays/${encodeURIComponent(id)}`, token));
         const text = JSON.stringify(bundle.save);
         new Replay(text);
-        const bots = bundle.seats.map(({ bot_strategy: strategy = null, forfeited }) =>
-          forfeited ? { strategy, standsIn: 'left' as const } : strategy ? { strategy } : null,
-        );
-        if (current) setGame({ text, bots });
+        if (current) setGame({ text, bots: botsIn(bundle.seats) });
       } catch (error) {
         if (!current) return;
         const none = error instanceof ServerError && error.status === 404;
@@ -56,7 +54,10 @@ export default function OnlineReplayRoute() {
 
   return (
     <main className="mx-auto max-w-5xl space-y-6 gutter py-6">
-      <h1 className="title text-4xl">Replay</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="title text-4xl">Replay</h1>
+        <ShareReplay id={id} variant="outline" />
+      </div>
       {game ? (
         <ReplayViewer {...game} />
       ) : unreachable || problem ? (

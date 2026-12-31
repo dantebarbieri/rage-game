@@ -52,7 +52,7 @@ export default defineConfig({
         cacheId: 'rage',
         navigateFallback: `${BASE}index.html`,
         // Never answered from the cache. A party link needs the server anyway, so it always opens the newest version.
-        // Shared replays will too, and today's version does not know them.
+        // So does a shared replay, which is not to be kept on the device either.
         navigateFallbackDenylist: [new RegExp(`^${BASE}(api|party|shared)(/|$)`)],
       },
     }),

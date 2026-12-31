@@ -98,7 +98,7 @@ export function ReplayViewer({ text, bots: given }: { text: string; bots?: (Seat
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end gap-3">
-        <label className="min-w-40 flex-1 text-sm font-medium sm:flex-none">
+        <label className="min-w-[min(10rem,100%)] flex-1 text-sm font-medium sm:flex-none">
           See the game as
           <NativeSelect
             className="mt-1"

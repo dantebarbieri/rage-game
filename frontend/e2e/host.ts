@@ -43,9 +43,11 @@ function serveFile(pathname: string, response: http.ServerResponse) {
 /**
  * The app as in production: on a host it shares with other games, behind a proxy that removes
  * /rage from every request, with the real game server. Beside it are a page at /, another game
- * at /skyjo/, and accounts where nobody is signed in.
+ * at /skyjo/, and accounts where nobody is signed in. `api` is another game server, which then speaks
+ * for itself.
  */
-export async function startHost() {
+export async function startHost(api?: string) {
+  const games = api ?? API;
   const host = {
     origin: '',
     /** The host cannot be reached. Playwright cannot take WebKit offline with a service worker. */
@@ -67,15 +69,15 @@ export async function startHost() {
     if (pathname === BASE) return void response.writeHead(308, { location: `${BASE}/` }).end();
     if (!pathname.startsWith(`${BASE}/`)) return void response.writeHead(404).end();
     const inner = pathname.slice(BASE.length);
-    if (inner === '/api/meta') {
+    if (inner === '/api/meta' && !api) {
       return void response
         .writeHead(200, { 'content-type': 'application/json' })
         .end(JSON.stringify({ engine_rev: 1, accounts }));
     }
-    const api = inner.startsWith('/api/');
-    if (!api && !FRONTEND) return void serveFile(inner, response);
+    const file = !inner.startsWith('/api/');
+    if (file && !FRONTEND) return void serveFile(inner, response);
     const upstream = http.request(
-      new URL(inner + search, FRONTEND ?? API),
+      new URL(inner + search, file || !api ? (FRONTEND ?? games) : games),
       { method: request.method, headers: request.headers },
       (answer) => {
         response.writeHead(answer.statusCode!, answer.headers);
@@ -89,7 +91,7 @@ export async function startHost() {
     host.asked.push(request.url!);
     socket.on('error', () => {});
     if (host.down || !request.url!.startsWith(`${BASE}/api/`)) return void socket.destroy();
-    const { hostname, port } = new URL(FRONTEND ?? API);
+    const { hostname, port } = new URL(FRONTEND ?? games);
     const upstream = net.connect(Number(port), hostname, () => {
       const headers = request.rawHeaders.map((part, i) => (i % 2 ? `${part}\r\n` : `${part}: `)).join('');
       upstream.write(`GET ${request.url!.slice(BASE.length)} HTTP/1.1\r\n${headers}\r\n`);

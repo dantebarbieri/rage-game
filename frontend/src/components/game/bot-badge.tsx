@@ -4,6 +4,7 @@ import { Popover } from 'radix-ui';
 import { ruleInfo } from '@/lib/engine';
 import { skill } from '@/lib/ratings';
 import { cn } from '@/lib/utils';
+import type { ReplaySeat } from '@/lib/server';
 import type { RuleOptions } from '@/types';
 
 /** Who plays a seat that no person plays now. */
@@ -17,6 +18,12 @@ export interface SeatBot {
 /** The bots of a game on this device. */
 export const botsOf = (seats: { strategy: string | null }[]): (SeatBot | null)[] =>
   seats.map(({ strategy }) => (strategy ? { strategy } : null));
+
+/** The bots of a finished online game. Someone who only was away for a while is not marked there. */
+export const botsIn = (seats: ReplaySeat[]): (SeatBot | null)[] =>
+  seats.map(({ bot_strategy: strategy = null, forfeited }) =>
+    forfeited ? { strategy, standsIn: 'left' } : strategy ? { strategy } : null,
+  );
 
 /** What the button is called. */
 export function badgeName(name: string, { strategy, standsIn }: SeatBot, you = false): string {

@@ -69,6 +69,7 @@ node scripts/shots.mjs 'play8-phone'   # screenshots into shots/, needs `pnpm pr
   from the clock, or log a card, a verdict or a session token.
 - **Exit codes of `game-admin` are a contract** with deploy scripts: 0 fine, 1 failed, 2 usage
   error or no server listening.
+- **Every field of a shared replay is chosen** in `shared.rs`. Never publish a stored replay as it is.
 
 ## Rules of the page
 
@@ -81,7 +82,8 @@ node scripts/shots.mjs 'play8-phone'   # screenshots into shots/, needs `pnpm pr
 - **Colors are never the only sign.** Suits have marks, bids have arrows, checks and crosses.
 - **The table fits without scrolling** from 320x568 up, also sideways. `e2e/layout.spec.ts`
   measures it with 2, 4 and 8 players.
-- **`/party/`, `/shared/` and `/api/` never come from the service worker.**
+- **`/party/`, `/shared/` and `/api/` never come from the service worker**, and the token of a
+  shared replay never gets into a log.
 - **The host is shared with other games.** Everything lives under `/rage/`. The router adds that to
   its own links; every other address starts with `BASE` from `lib/paths.ts`. Names in storage start
   with `rage.`, and caches with `rage-`.

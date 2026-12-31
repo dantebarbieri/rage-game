@@ -44,15 +44,29 @@ export interface MyRoom {
   session_token: string;
 }
 
+export interface ReplaySeat {
+  display_name: string;
+  bot_strategy?: string;
+  forfeited?: boolean;
+  place: number | null;
+  total: number;
+}
+
 /** A finished online game. */
 export interface ReplayBundle {
   rules: RuleOptions;
   rules_rev: number;
   finished: boolean;
   rated: boolean;
-  seats: { display_name: string; bot_strategy?: string; forfeited?: boolean; place: number | null; total: number }[];
+  seats: ReplaySeat[];
   /** Complete, and only sent once the game has ended. */
   save: object;
+}
+
+/** The public copy of one, from someone's link. */
+export interface SharedReplay extends ReplayBundle {
+  /** The seat of whoever made the link. */
+  shared_by: number;
 }
 
 export interface LobbyPlayer {

@@ -225,3 +225,14 @@ accounts-header {
   --account-header-surface: var(--card);
   --account-header-accent: var(--primary);
 }
+
+/* The shared dialog for links to replays, too. */
+:root {
+  --share-surface: var(--popover);
+  --share-text: var(--popover-foreground);
+  --share-muted: var(--muted-foreground);
+  --share-line: var(--input);
+  --share-accent: var(--primary);
+  --share-on-accent: var(--primary-foreground);
+  --share-error: var(--destructive);
+}

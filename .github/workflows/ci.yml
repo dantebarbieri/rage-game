@@ -149,6 +149,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps ${{ matrix.browser }}
       - run: cargo build -p rage-server --features fixed-deal
+      - run: cargo build -p rage-server --example share-server
       - run: pnpm test:e2e ${{ matrix.projects }}
       - uses: actions/upload-artifact@v4
         if: failure()

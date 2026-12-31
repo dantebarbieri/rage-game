@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import type { SeatBot } from '@/components/game/bot-badge';
 import { Button } from '@/components/ui/button';
 import { useAccount, useOnline } from '@/lib/accounts';
 import { errorText, Replay } from '@/lib/engine';
@@ -11,7 +12,7 @@ export default function OnlineReplayRoute() {
   const { id = '' } = useParams();
   const { meta, unreachable, retry } = useOnline();
   const { status, account, getToken } = useAccount();
-  const [text, setText] = useState<string | null>(null);
+  const [game, setGame] = useState<{ text: string; bots: (SeatBot | null)[] } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const known = meta !== null && (!meta.accounts || status === 'ready' || status === 'unavailable');
 
@@ -22,9 +23,12 @@ export default function OnlineReplayRoute() {
     void (async () => {
       try {
         const bundle = await api<ReplayBundle>(`/replays/${encodeURIComponent(id)}`, await getToken());
-        const save = JSON.stringify(bundle.save);
-        new Replay(save);
-        if (current) setText(save);
+        const text = JSON.stringify(bundle.save);
+        new Replay(text);
+        const bots = bundle.seats.map(({ bot_strategy: strategy = null, forfeited }) =>
+          forfeited ? { strategy, standsIn: 'left' as const } : strategy ? { strategy } : null,
+        );
+        if (current) setGame({ text, bots });
       } catch (error) {
         if (!current) return;
         const missing = error instanceof ServerError && error.status === 404;
@@ -43,8 +47,8 @@ export default function OnlineReplayRoute() {
   return (
     <main className="mx-auto max-w-5xl space-y-6 gutter py-6">
       <h1 className="title text-4xl">Replay</h1>
-      {text ? (
-        <ReplayViewer text={text} />
+      {game ? (
+        <ReplayViewer {...game} />
       ) : unreachable || problem ? (
         <div className="max-w-lg space-y-4">
           <p role="alert">{problem ?? 'The server cannot be reached.'}</p>

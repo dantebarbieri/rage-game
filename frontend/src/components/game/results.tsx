@@ -2,6 +2,7 @@ import { Check, Crown } from 'lucide-react';
 import { change } from '@/lib/cards';
 import { listNames, points, tricks } from '@/lib/table';
 import { cn } from '@/lib/utils';
+import { BotBadge, type SeatBot } from './bot-badge';
 import type { GameView, PlayerResult } from '@/types';
 
 /** Points of one Bonus, or lost with one Mad. */
@@ -27,7 +28,7 @@ export function bidStory({ bid, tricks: won }: PlayerResult, you: boolean): stri
 }
 
 /** The round that just ended, in words. */
-export function RoundResults({ view }: { view: GameView }) {
+export function RoundResults({ view, bots = [] }: { view: GameView; bots?: (SeatBot | null)[] }) {
   const results = view.results.at(-1);
   if (!results) return null;
   const over = view.phase === 'game_over';
@@ -53,13 +54,17 @@ export function RoundResults({ view }: { view: GameView }) {
         {order.map((player) => {
           const result = results[player];
           const you = player === view.viewer;
+          const bot = bots[player];
           return (
             <li key={player} className={cn('rounded-lg bg-seat p-3', you && 'ring-2 ring-turn')}>
               <div className="flex items-baseline justify-between gap-2">
-                <p className="min-w-0 font-semibold wrap-anywhere">
-                  {view.player_names[player]}
-                  {you && view.player_names[player] !== 'You' && <span className="font-normal"> (you)</span>}
-                </p>
+                <div className="flex min-w-0 items-center gap-2">
+                  <p className="min-w-0 font-semibold wrap-anywhere">
+                    {view.player_names[player]}
+                    {you && view.player_names[player] !== 'You' && <span className="font-normal"> (you)</span>}
+                  </p>
+                  {bot && <BotBadge name={view.player_names[player]} bot={bot} rules={view.rules} you={you} />}
+                </div>
                 <p className="font-display shrink-0 text-xl leading-5 font-bold tabular-nums">
                   {change(result.points)}
                   <span className="sr-only"> points</span>

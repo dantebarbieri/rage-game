@@ -7,6 +7,7 @@ import { flyFrom, prefersReducedMotion } from '@/lib/motion';
 import { isPlaying, place, placeWord, possessive, seatOrder, standing, type ShownTrick } from '@/lib/table';
 import { cn } from '@/lib/utils';
 import type { GameView } from '@/types';
+import { BotBadge, type SeatBot } from './bot-badge';
 
 const MARKS = { need: ArrowUp, made: Check, over: X };
 
@@ -40,6 +41,10 @@ function Bid({ view, player }: { view: GameView; player: number }) {
   );
 }
 
+/** From this width on a seat has room for the word "Bot", or for a name in its middle beside the sign. */
+const WORD_SEAT = 160;
+const EVEN_SEAT = 110;
+
 function Thinking() {
   return (
     <span aria-hidden className="thinking flex gap-1">
@@ -58,6 +63,8 @@ export interface SeatsProps {
   travelMs: number;
   /** A word about a player, such as "Offline". */
   notes?: (string | null)[];
+  /** The bot in each seat, or null for a person. */
+  bots?: (SeatBot | null)[];
   /** Players whose card can be challenged from this screen. */
   challenges: number[];
   onChallenge: (target: number) => void;
@@ -78,6 +85,7 @@ export function Seats({
   leaving,
   travelMs,
   notes,
+  bots = [],
   challenges,
   onChallenge,
   seen,
@@ -99,6 +107,8 @@ export function Seats({
 
   const players = view.player_names.length;
   const { columns, card } = seatGrid(players, box.width || 374, box.height || 300);
+  const widest = Math.max(card + 52, 96);
+  const seatWidth = Math.min(widest, ((box.width || 374) - 6 * (columns - 1)) / columns);
   const bidding = view.phase === 'bid' && trick.plays.length === 0;
   // Rows of 64 with 6 between them.
   const bidHeight = Math.ceil(players / columns) * 70 - 6;
@@ -144,7 +154,7 @@ export function Seats({
         <ol
           aria-label="Players in turn order"
           className="grid justify-center gap-1.5"
-          style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, ${Math.max(card + 52, 96)}px))` }}
+          style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, ${widest}px))` }}
         >
           {seatOrder(view).map((player, i) => {
             const play = trick.plays.find((p) => p.player === player);
@@ -152,6 +162,7 @@ export function Seats({
             const name = view.player_names[player];
             const active = !trick.done && isPlaying(view) && view.current_player === player;
             const wins = winner === player && trick.plays.length > 0;
+            const bot = bots[player];
             const label = play?.card ? cardName(play.card, play.named) : null;
             return (
               <li
@@ -164,9 +175,21 @@ export function Seats({
                   me && !active && 'ring-2 ring-table-muted/60',
                 )}
               >
+                {/* As high as fits over the button for a challenge and the eye. */}
+                {bot && (
+                  <BotBadge
+                    name={name}
+                    bot={bot}
+                    rules={view.rules}
+                    you={me}
+                    icon={seatWidth < WORD_SEAT}
+                    className="absolute -top-0.5 left-0 z-10 h-6 min-w-6 pt-2 pl-0.5 touch:size-11"
+                  />
+                )}
                 <p className={cn(
                     'w-full truncate leading-5 font-semibold',
-                    !me && name.length > 9 ? 'font-display text-[0.9375rem]' : 'text-[0.8125rem]',
+                    bot && (seatWidth < EVEN_SEAT ? 'pl-4' : seatWidth < WORD_SEAT ? 'px-4' : 'px-8'),
+                    !me && name.length > (bot && seatWidth < EVEN_SEAT ? 6 : 9) ? 'font-display text-[0.9375rem]' : 'text-[0.8125rem]',
                   )}
                   title={name}>
                   {me ? (name === 'You' ? 'You' : <>You<span className="sr-only">, {name}</span></>) : name}

@@ -381,6 +381,7 @@ impl Room {
                     player_type: p.slot_type.clone(),
                     connected: p.connected(),
                     away: p.away,
+                    stand_in: p.away.then_some(accounts::TAKEOVER_STRATEGY),
                     forfeited: self.forfeits.iter().any(|(s, _)| *s == i),
                 })
                 .collect(),

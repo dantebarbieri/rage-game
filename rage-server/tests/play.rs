@@ -211,6 +211,7 @@ async fn an_absent_player_hands_over_to_a_bot_and_takes_back_over() {
     g.step_start -= Duration::from_secs(65);
     assert_eq!(g.tick(), Ok(Tick::Acted));
     assert!(g.players[0].away);
+    assert_eq!(g.lobby_state().players[0].stand_in, Some("Steady"));
     // From here the game plays itself, across rounds, without anyone.
     while g.game.as_ref().unwrap().view(None).round < 2 {
         assert_eq!(g.tick(), Ok(Tick::Acted));
@@ -218,6 +219,7 @@ async fn an_absent_player_hands_over_to_a_bot_and_takes_back_over() {
     let role = g.role_of(&session).unwrap();
     g.connect(role);
     assert!(!g.players[0].away);
+    assert_eq!(g.lobby_state().players[0].stand_in, None);
     drop(g);
     until_turn(&room, 0, Phase::Play).await;
     assert!(matches!(room.lock().await.tick(), Ok(Tick::Wait(_))));

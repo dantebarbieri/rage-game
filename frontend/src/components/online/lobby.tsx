@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { Armchair, Bot, Check, Crown, Share2, User, UserX } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { BotBadge } from '@/components/game/bot-badge';
 import { BotOptions } from '@/components/levels';
 import { RulePicker } from '@/components/rule-picker';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/field';
 import { gameInfo, ruleInfo } from '@/lib/engine';
-import { skill } from '@/lib/ratings';
 import { rulesName } from '@/lib/rules-text';
 import type { ClientMessage, RoomState } from '@/lib/server';
 import type { RuleOptions } from '@/types';
@@ -55,7 +55,6 @@ function Seats({ room, you, host, send }: LobbyProps & { host: boolean }) {
       {room.players.map((player) => {
         const { slot, name, player_type: type } = player;
         const human = type.kind === 'Human';
-        const about = type.kind === 'Bot' && bots.find((b) => b.name === type.strategy);
         const label = type.kind === 'Empty' ? 'Open seat' : name;
         return (
           <li key={slot} className="flex min-h-15 flex-wrap items-center gap-2 rounded-lg border bg-card p-2.5">
@@ -67,15 +66,13 @@ function Seats({ room, you, host, send }: LobbyProps & { host: boolean }) {
               <Armchair aria-hidden className="size-5 shrink-0 text-muted-foreground" />
             )}
             <div className="min-w-32 flex-1">
-              <p className="font-medium wrap-anywhere">
-                {label}
-                {slot === you && <span className="font-normal text-muted-foreground"> (you)</span>}
-              </p>
-              {type.kind === 'Bot' && (
-                <p className="text-sm text-muted-foreground">
-                  {type.strategy} bot. {about ? skill(about) : ''}
+              <div className="flex items-center gap-2">
+                <p className="min-w-0 font-medium wrap-anywhere">
+                  {label}
+                  {slot === you && <span className="font-normal text-muted-foreground"> (you)</span>}
                 </p>
-              )}
+                {type.kind === 'Bot' && <BotBadge name={name} bot={{ strategy: type.strategy }} rules={room.rules} />}
+              </div>
               {human && (slot === room.creator || !player.connected) && (
                 <p className="flex items-center gap-1 text-sm text-muted-foreground">
                   {slot === room.creator && (

@@ -294,6 +294,12 @@ the deal. During a game names stay as they are, also through a restart and in th
 a seat that a bot takes over keeps the person's name. Ratings and history know bots by their
 strategy and bot account, never by these names.
 
+Next to the name is a badge (`bot-badge.tsx`), also in a seat that a bot plays for a person. Its
+bubble says which bot it is and how it plays, so the type is written nowhere else unless someone
+is choosing it. Score sheets have no room in their columns, so their bots are listed below.
+On the table the space to tap is 44 by 44 px and ends just above the buttons for a challenge
+and for a hand that was shown.
+
 ### Secrecy online
 
 - **No message describes a move.** A socket wakes when its room changes and is sent only its

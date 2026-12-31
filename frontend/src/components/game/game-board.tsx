@@ -9,6 +9,7 @@ import { useHeldTrick } from '@/lib/use-held-trick';
 import { shownHands } from '@/lib/table';
 import type { GameView } from '@/types';
 import { Board, type BoardProps } from './board';
+import { botsOf } from './bot-badge';
 
 /** Long enough to find the button without hurrying. */
 const WINDOW_MS = 20_000;
@@ -119,7 +120,7 @@ export function GameBoard({ game, settings, onChange, ...rest }: GameBoardProps)
       <Board
         {...rest}
         view={view}
-        strategies={game.seats.map((s) => s.strategy)}
+        bots={botsOf(game.seats)}
         held={held}
         settings={settings}
         act={(action) => run(() => game.act(action))}

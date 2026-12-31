@@ -1,10 +1,11 @@
 import { useCallback, useMemo, useState, useSyncExternalStore } from 'react';
-import { Bot, Download, Minus, Play, Plus, Trash2, User } from 'lucide-react';
+import { Download, Minus, Play, Plus, Trash2, User } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { GameBoard } from '@/components/game/game-board';
 import { GameOptions } from '@/components/game/game-options';
 import { PlayTabs } from '@/components/online/play-tabs';
 import { NextBand } from '@/components/bars';
+import { BotBadge } from '@/components/game/bot-badge';
 import { BotOptions } from '@/components/levels';
 import { RulePicker } from '@/components/rule-picker';
 import { ImportSave } from '@/components/import-save';
@@ -190,11 +191,13 @@ export function PlayRoute() {
                 return (
                   <li key={i} className="rounded-lg border bg-card p-2.5">
                     <div className="flex items-center gap-2">
-                      {seat.strategy ? (
-                        <Bot aria-hidden className="size-5 shrink-0 text-muted-foreground" />
-                      ) : (
-                        <User aria-hidden className="size-5 shrink-0 text-primary" />
-                      )}
+                      <div className="grid w-9 shrink-0 place-items-center">
+                        {seat.strategy ? (
+                          <BotBadge name={seat.name.trim() || `Player ${i + 1}`} bot={{ strategy: seat.strategy }} rules={setup.rules} />
+                        ) : (
+                          <User aria-hidden className="size-5 text-primary" />
+                        )}
+                      </div>
                       <div className="flex min-w-0 flex-1 flex-wrap gap-2">
                         <Input
                           className="grow basis-40"
@@ -224,7 +227,7 @@ export function PlayRoute() {
                       </Button>
                     </div>
                     {info && (
-                      <p className="mt-1.5 pl-7 text-sm text-muted-foreground">
+                      <p className="mt-1.5 pl-11 text-sm text-muted-foreground">
                         <span className="font-medium text-foreground">{skill(info)}.</span> {info.summary}
                       </p>
                     )}

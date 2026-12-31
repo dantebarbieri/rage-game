@@ -126,6 +126,9 @@ pub struct LobbyPlayer {
     pub connected: bool,
     /// A bot is playing this absent person's turns until they return.
     pub away: bool,
+    /// The bot that plays while they are away.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stand_in: Option<&'static str>,
     /// Lost the seat to a bot after leaving a rated game.
     pub forfeited: bool,
 }

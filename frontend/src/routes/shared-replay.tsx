@@ -10,7 +10,7 @@ import { ReplayViewer } from '@/routes/replay';
 
 type State =
   | { kind: 'loading' }
-  | { kind: 'ready'; text: string; bots: (SeatBot | null)[]; by: string }
+  | { kind: 'ready'; text: string; bots: (SeatBot | null)[]; by: string; lies: boolean }
   | { kind: 'stopped' }
   | { kind: 'unplayable'; data: boolean }
   | { kind: 'problem'; text: string };
@@ -31,7 +31,13 @@ async function load(token: string): Promise<State> {
   } catch {
     return { kind: 'unplayable', data: true };
   }
-  return { kind: 'ready', text, bots: botsIn(shared.seats), by: shared.seats[shared.shared_by].display_name };
+  return {
+    kind: 'ready',
+    text,
+    bots: botsIn(shared.seats),
+    by: shared.seats[shared.shared_by].display_name,
+    lies: shared.rules.ruleset === 'challenges',
+  };
 }
 
 const TITLES = { stopped: 'This link does not work any more', unplayable: 'This replay cannot be played here' };
@@ -62,7 +68,7 @@ export default function SharedReplayRoute() {
         <div className="space-y-2">
           <h1 className="title text-4xl wrap-anywhere">A game shared by {state.by}</h1>
           <p className="max-w-prose text-muted-foreground">
-            Press play to watch it, or step through one move at a time. Every hand is open. Names of other people are
+            Press play to watch it, or step through one move at a time. Every hand is open{state.lies && ', and you see who broke the rules without being caught'}. Names of other people are
             hidden.
           </p>
         </div>

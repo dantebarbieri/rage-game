@@ -372,8 +372,6 @@ struct FinishedGame {
     bundle: Vec<u8>,
     seats: Vec<store::SeatRecord>,
     config: store::GameConfig,
-    /// Played in a browser and handed in for the history.
-    on_device: bool,
 }
 
 fn no_replay() -> Refusal {
@@ -384,15 +382,11 @@ fn no_replay() -> Refusal {
 async fn finished_game(state: &AppState, local_ref: &str) -> Result<FinishedGame, Refusal> {
     let store = state.lobby.store.clone();
     let lookup_ref = local_ref.to_string();
-    let (bundle, seats, on_device) = tokio::task::spawn_blocking(move || {
+    let (bundle, seats) = tokio::task::spawn_blocking(move || {
         let Some(bundle) = store.replay_bundle(&lookup_ref)? else {
-            return Ok::<_, rusqlite::Error>((None, None, false));
+            return Ok::<_, rusqlite::Error>((None, None));
         };
-        Ok((
-            Some(bundle),
-            store.game_seats(&lookup_ref)?,
-            store.local_submission(&lookup_ref)?.is_some(),
-        ))
+        Ok((Some(bundle), store.game_seats(&lookup_ref)?))
     })
     .await
     .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
@@ -410,7 +404,6 @@ async fn finished_game(state: &AppState, local_ref: &str) -> Result<FinishedGame
         bundle,
         seats,
         config,
-        on_device,
     })
 }
 
@@ -464,7 +457,7 @@ async fn replay_bundle(
         .expect("static response parts"))
 }
 
-/// Someone who played in a finished online game with an account, and may share it.
+/// Someone who played in a finished game with an account, and may share it.
 struct Participant {
     accounts: Arc<accounts::Accounts>,
     game: FinishedGame,
@@ -483,9 +476,7 @@ async fn participant(
     let player = known_player(state, headers)?;
     let id = local_ref.parse().map_err(|_| no_replay())?;
     let game = finished_game(state, local_ref).await?;
-    let players = history::replay_viewers(&game.seats, &game.config);
-    // On a device people name the bots as they like, so those names are not public.
-    if game.on_device || !players.contains(&player.id) {
+    if !history::replay_viewers(&game.seats, &game.config).contains(&player.id) {
         return Err(no_replay());
     }
     Ok(Participant {

@@ -357,7 +357,7 @@ it knows.
 
 ### Shared replays
 
-Anyone who played a finished online game with an account can make a link to it,
+Anyone who played a finished game with an account can make a link to it,
 `/rage/shared/<token>`. The rules, the endpoints and how a deleted account ends its links are in
 [`replay-links.md`](https://github.com/dantebarbieri/game-accounts/blob/main/docs/replay-links.md)
 of game-accounts, and the dialog comes from there too. The links are in the `replay_shares` table
@@ -369,8 +369,10 @@ three places a bundle has them: its seats, its save and its history. A person wh
 bot stays hidden. Every hand and the seed are in it, and so is who broke the rules without being
 caught. The page asks for no account and does not load that code.
 
-Games played on a device cannot be shared, also not once they are in the player's history. People
-name the bots there as they like, and those names are not for everyone.
+That goes for every game in a player's history, also one played on a device. People name the bots
+there as they like, so a bot keeps its name only if it is one of ours or that of a strategy.
+Otherwise it is "Computer 2" and so on, by seat. Games that are only in the browser cannot be
+shared.
 
 One address may change 120 links and open 300 shared replays in 10 minutes.
 

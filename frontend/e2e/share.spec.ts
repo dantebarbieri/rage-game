@@ -47,6 +47,7 @@ test('a player shares a replay, someone without an account watches it, and the p
     watcher.on('request', (request) => asked.push(request.url()));
     await watcher.goto(url);
     await expect(heading(watcher, 'A game shared by Robin')).toBeVisible();
+    await expect(watcher.getByText('who broke the rules without being caught')).toBeVisible();
     await expect(watcher).toHaveTitle(/^Shared replay/);
     await expect(watcher.getByRole('option', { name: 'Player 2' })).toBeAttached();
     await expect(watcher.getByText('Benedict')).toHaveCount(0);

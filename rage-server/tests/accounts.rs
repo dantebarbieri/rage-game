@@ -1833,19 +1833,73 @@ async fn shared_replays_are_rate_limited() {
     assert_eq!(from("9.9.9.9").await, 404);
 }
 
+/// The history has games played on a device too. People name the bots there as they like.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_game_played_on_a_device_is_not_shared() {
+async fn a_shared_game_from_a_device_keeps_only_names_that_come_with_the_game() {
     let env = Env::new().await;
     let (_state, addr) = spawn_state(env.lobby()).await;
-    let (_, token) = env.player("Alice");
-    let body = local_game_body(Uuid::new_v4(), 42);
-    let (status, res) = post_local(&reqwest::Client::new(), addr, Some(&token), &body).await;
-    assert_eq!(status, 200, "{res}");
-    let path = format!("/api/replays/{}", text(&res, "local_ref"));
-    assert_eq!(request(addr, "GET", &path, Some(&token)).await.0, 200);
-    for method in ["GET", "POST", "DELETE"] {
-        let path = format!("{path}/share");
-        assert_eq!(request(addr, method, &path, Some(&token)).await.0, 404);
+    for (player, typed, shown) in [
+        ("Alice", ["Mia", "Monk"], ["Mia", "Monk"]),
+        ("Alice", ["Grandma Jo", "Leo"], ["Computer 2", "Leo"]),
+        (
+            "Computer 2",
+            ["Grandma Jo", "mia@example.com"],
+            ["Computer 2 (1)", "Computer 3"],
+        ),
+        (
+            "Alice",
+            ["Computer 3", "Mia Jones"],
+            ["Computer 2", "Computer 3"],
+        ),
+    ] {
+        let (account, token) = env.player(player);
+        let (_, stranger) = env.player("Mallory");
+        let id = Uuid::new_v4();
+        let mut body = local_game_body(id, 42);
+        body["engine_build"] = json!("build-of-Zebulon");
+        body["record"]["seats"][0]["name"] = json!("Typed-Tina");
+        for (i, name) in typed.iter().enumerate() {
+            body["record"]["seats"][i + 1]["name"] = json!(name);
+        }
+        let (status, res) = post_local(&reqwest::Client::new(), addr, Some(&token), &body).await;
+        assert_eq!(status, 200, "{res}");
+        let game: Uuid = text(&res, "local_ref").parse().unwrap();
+        let path = format!("/api/replays/{game}/share");
+        for token in [None, Some(stranger.as_str())] {
+            assert_eq!(request(addr, "POST", &path, token).await.0, 404);
+        }
+        assert_eq!(share(addr, "GET", game, &token).await, None);
+        let link = share(addr, "POST", game, &token).await.unwrap();
+        let listed = request(addr, "GET", "/api/shares", Some(&token)).await.2;
+        assert!(listed.contains(&link));
+
+        let (status, _, public) = request(addr, "GET", &format!("/api{link}"), None).await;
+        assert_eq!(status, 200);
+        let copy: Value = serde_json::from_str(&public).unwrap();
+        let names = [player, shown[0], shown[1]];
+        assert_eq!(copy["history"]["player_names"], json!(names));
+        for (i, name) in names.iter().enumerate() {
+            assert_eq!(copy["seats"][i]["display_name"], *name);
+            assert_eq!(copy["save"]["seats"][i]["name"], *name);
+        }
+        let mut secrets = vec![game.to_string(), id.to_string(), account.id.to_string()];
+        let words = [
+            "LOCAL",
+            "Zebulon",
+            "Typed-Tina",
+            "Grandma",
+            "example.com",
+            "Jones",
+        ];
+        secrets.extend(words.map(String::from));
+        for secret in secrets {
+            assert!(!public.contains(&secret), "{secret} is in the public copy");
+        }
+        assert_eq!(share(addr, "DELETE", game, &token).await, None);
+        assert_eq!(
+            request(addr, "GET", &format!("/api{link}"), None).await.0,
+            404
+        );
     }
 }
 

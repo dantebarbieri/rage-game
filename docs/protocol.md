@@ -162,14 +162,15 @@ has `"finished": false` and `"place": null`.
 
 ### Shared replays
 
-Someone who played a finished online game with an account can share it. `share` answers
-`{"url": "/shared/<token>"}`, or `{"url": null}` while it is not shared. For everyone else, and for
-games played on a device, it is a 404. `GET /api/shares` answers
+Someone who played a finished game with an account can share it, also one handed in from a device. `share` answers
+`{"url": "/shared/<token>"}`, or `{"url": null}` while it is not shared. For everyone else it
+is a 404. `GET /api/shares` answers
 `{"shares": {"<ref>": "/shared/<token>"}}`.
 
 `GET /api/shared/{token}` needs no sign-in. It answers like the replay above, with two
 differences: `shared_by` is the seat of whoever made the link, and there is no `account_id`. Their
-name and those of bots are kept, and everyone else is "Player 2" and so on, in `seats`, `save` and
+name is kept, and so are names of bots that come with the game. Other bots are "Computer 2" and so
+on, and other people are "Player 2" and so on, in `seats`, `save` and
 `history` alike. It is 404 once the link has stopped, and 422 if this server cannot read the game.
 
 ### `POST /api/history/local`

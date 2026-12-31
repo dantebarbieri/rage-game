@@ -10,10 +10,12 @@ use rage_core::history::{
 };
 use rage_core::rules::RuleOptions;
 use rage_core::save::{SAVE_FORMAT, SAVE_NOTICE, SavedGame, Seat};
+use rage_core::strategies::strategy_by_name;
 use serde::Serialize;
 use uuid::Uuid;
 
 use crate::accounts::GAME_ID;
+use crate::bot_names::{BOT_NAMES, same_name};
 use crate::bundle::{REPLAY_FORMAT, ReplayBundle, ReplaySeat};
 use crate::history::is_human;
 use crate::store::{GameConfig, SeatRecord};
@@ -76,11 +78,23 @@ pub fn build(
     }
     let shared_by = (0..records.len())
         .find(|&i| is_human(&records[i], config, i) && records[i].account_id == Some(sharer))?;
+    // Strategies are only ever ones this version has, never whatever text was stored.
+    let known = |strategy: &Option<String>| {
+        strategy
+            .as_deref()
+            .is_none_or(|s| strategy_by_name(s).is_ok())
+    };
+    if !seats.iter().all(|s| known(&s.bot_strategy))
+        || !save.seats.iter().all(|s| known(&s.strategy))
+    {
+        return None;
+    }
+    let bots = bot_names(records, config, shared_by);
     let visible: Vec<SharedSeat> = records
         .iter()
         .enumerate()
         .map(|(i, record)| SharedSeat {
-            name: &record.name,
+            name: bots[i].as_deref().unwrap_or(&record.name),
             public: i == shared_by || !is_human(record, config, i),
         })
         .collect();
@@ -172,6 +186,31 @@ pub fn build(
     })
 }
 
+/// What each bot is called in public, and `None` for people. In a game from someone's device
+/// they may have named the bots after anyone, so only names that come with the game are kept.
+fn bot_names(records: &[SeatRecord], config: &GameConfig, shared_by: usize) -> Vec<Option<String>> {
+    let ours = |name: &str| BOT_NAMES.contains(&name) || strategy_by_name(name).is_ok();
+    let mut taken = vec![records[shared_by].name.clone()];
+    let mut names: Vec<Option<String>> = Vec::new();
+    for (i, record) in records.iter().enumerate() {
+        let kept = !is_human(record, config, i) && ours(&record.name);
+        names.push(kept.then(|| record.name.clone()));
+        taken.extend(names[i].clone());
+    }
+    for (i, record) in records.iter().enumerate() {
+        if is_human(record, config, i) || names[i].is_some() {
+            continue;
+        }
+        let number = i + 1;
+        let free = std::iter::once(format!("Computer {number}"))
+            .chain((1..).map(|n| format!("Computer {number} ({n})")))
+            .find(|name| !taken.iter().any(|t| same_name(t.trim(), name)));
+        taken.extend(free.clone());
+        names[i] = free;
+    }
+    names
+}
+
 /// Does nothing. It names every field of a round, all of them cards, seats and numbers, so
 /// that a new one does not compile until someone decides whether to publish it.
 fn only_the_game(round: &RoundHistory) {
@@ -258,7 +297,6 @@ mod tests {
     use super::*;
     use crate::bundle::{self, new_game};
     use rage_core::rules::Ruleset;
-    use rage_core::strategies::strategy_by_name;
 
     /// Ben was away too long, so a bot has his seat and his name is on a "Bot".
     #[test]
@@ -346,6 +384,8 @@ mod tests {
         let odd = build(odd.as_bytes(), &records, &config, ann).unwrap();
         assert_eq!(serde_json::to_string(&odd).unwrap(), text);
 
+        let unknown = stored.replace("\"Counter\"", "\"Benedict\"");
+        assert!(build(unknown.as_bytes(), &records, &config, ann).is_none());
         let newer = stored.replacen("\"replay_format\":1", "\"replay_format\":2", 1);
         assert!(build(newer.as_bytes(), &records, &config, ann).is_none());
     }

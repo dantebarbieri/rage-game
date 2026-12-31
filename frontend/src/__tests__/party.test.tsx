@@ -3,18 +3,23 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { SiteHeader } from '@/components/site-header';
-import { holdRoom, savedName, saveName, sessionFor } from '@/lib/server';
+import { heldSeat, holdRoom, savedName, saveName } from '@/lib/server';
 import PartyRoute from '@/routes/party';
 
 const online = vi.hoisted(() => ({
   meta: {} as object | null,
-  account: null as { name: string } | null,
+  account: null as { id: string; name: string } | null,
   status: 'idle',
   getToken: async (): Promise<string | null> => null,
 }));
 vi.mock('@/lib/accounts', () => ({
   useOnline: () => ({ meta: online.meta, unreachable: false }),
-  useAccount: () => ({ account: online.account, status: online.status, getToken: online.getToken }),
+  useAccount: () => ({
+    account: online.account,
+    status: online.status,
+    ask: async (request: (token: string | null, account: string | null) => unknown) =>
+      request(await online.getToken(), online.account?.id ?? null),
+  }),
 }));
 
 const ID = '3f0c8a52-9d3e-4c1b-8a77-2f5f4c0e9b11';
@@ -62,9 +67,9 @@ test('a name in the link goes straight to the table, and is remembered', async (
   open('#name=%20Mom%20%26%20Dad%20of%20the%20whole%20family');
   await waitFor(() => expect(where()).toBe('/rooms/ABCDEF'));
   expect(sent).toHaveLength(1);
-  expect(sent[0].path).toBe(`/api/party/${ID}`);
+  expect(sent[0].path).toBe(`/rage/api/party/${ID}`);
   expect(sent[0].body.player_name).toBe('Mom & Dad of the who');
-  expect(sessionFor('ABCDEF')).toBe('secret');
+  expect(heldSeat('ABCDEF')).toMatchObject({ session: 'secret', account: null });
   expect(savedName()).toBe('Mom & Dad of the who');
 });
 
@@ -94,11 +99,12 @@ test('a browser with a seat shows it instead of asking for a name', async () => 
 });
 
 test('the account’s name comes first', async () => {
-  Object.assign(online, { account: { name: 'Robin' }, status: 'ready', getToken: async () => 'game-token' });
+  Object.assign(online, { account: { id: 'robin', name: 'Robin' }, status: 'ready', getToken: async () => 'game-token' });
   open('#name=Mom');
   await waitFor(() => expect(where()).toBe('/rooms/ABCDEF'));
   expect(sent[0]).toMatchObject({ token: 'Bearer game-token', body: { player_name: 'Robin' } });
   expect(savedName()).toBe('');
+  expect(heldSeat('ABCDEF')).toMatchObject({ session: 'secret', account: 'robin' });
 });
 
 test('an account that never answers holds nobody up', async () => {
@@ -119,7 +125,7 @@ test('someone too late for a seat can watch', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent('That game has already started. You can still watch.');
   await userEvent.click(screen.getByRole('button', { name: 'Just watch' }));
   await waitFor(() => expect(where()).toBe('/rooms/ABCDEF'));
-  expect(sent.at(-1)).toMatchObject({ path: '/api/rooms/ABCDEF/spectate', body: { player_name: 'Mom' } });
+  expect(sent.at(-1)).toMatchObject({ path: '/rage/api/rooms/ABCDEF/spectate', body: { player_name: 'Mom' } });
 });
 
 test('any other problem offers another try and the other games', async () => {
@@ -127,7 +133,7 @@ test('any other problem offers another try and the other games', async () => {
   open('#name=Mom');
   expect(await screen.findByRole('alert')).toHaveTextContent('The server is updating.');
   expect(screen.queryByRole('button', { name: 'Just watch' })).toBeNull();
-  expect(screen.getByRole('link', { name: 'All games' })).toHaveAttribute('href', 'https://accounts.danteb.com/');
+  expect(screen.getByRole('link', { name: 'All games' })).toHaveAttribute('href', '/');
   refusal = null;
   await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
   await waitFor(() => expect(where()).toBe('/rooms/ABCDEF'));
@@ -136,6 +142,6 @@ test('any other problem offers another try and the other games', async () => {
 test('the header leads to the other games in the same tab', () => {
   render(<SiteHeader />, { wrapper: MemoryRouter });
   const link = screen.getByRole('link', { name: 'All games' });
-  expect(link).toHaveAttribute('href', 'https://accounts.danteb.com/');
+  expect(link).toHaveAttribute('href', '/');
   expect(link).not.toHaveAttribute('target');
 });

@@ -7,12 +7,12 @@ import { useAccount, useOnline } from '@/lib/accounts';
 import { errorText } from '@/lib/engine';
 import {
   api,
+  heldSeat,
   holdRoom,
   MAX_NAME,
   savedName,
   saveName,
   ServerError,
-  sessionFor,
   type PartyGrant,
   type RoomInfo,
   type SeatGrant,
@@ -39,7 +39,7 @@ async function partyTable(id: string): Promise<RoomInfo | null> {
 
 function Party({ id }: { id: string }) {
   const { meta, unreachable } = useOnline();
-  const { account, status, getToken } = useAccount();
+  const { account, status, ask } = useAccount();
   const { hash } = useLocation();
   const navigate = useNavigate();
   const [waited, setWaited] = useState(false);
@@ -58,16 +58,21 @@ function Party({ id }: { id: string }) {
   }, []);
 
   const sit = useCallback(
-    async (ask: (token: string | null) => Promise<SeatGrant | null>) => {
+    async (request: (token: string | null) => Promise<SeatGrant | null>) => {
       setBusy(true);
       setProblem(null);
       setWatchable(null);
       try {
-        const late = new Promise<null>((resolve) => setTimeout(() => resolve(null), ACCOUNT_MS));
-        const grant = await ask(account ? await Promise.race([getToken(), late]) : null);
+        let owner: string | null = null;
+        const grant = await (account
+          ? ask((token, id) => {
+              owner = id;
+              return request(token);
+            })
+          : request(null));
         if (grant) {
           if (!account && player_name) saveName(player_name);
-          holdRoom(grant.room_code, grant.session_token);
+          holdRoom(grant.room_code, grant.session_token, owner);
           navigate(`/rooms/${grant.room_code}`, { replace: true });
           return;
         }
@@ -79,14 +84,14 @@ function Party({ id }: { id: string }) {
       }
       setBusy(false);
     },
-    [id, account, player_name, getToken, navigate],
+    [id, account, player_name, ask, navigate],
   );
 
   const join = useCallback(
     () =>
       sit(async (token) => {
         const table = await partyTable(id);
-        const session_token = table && sessionFor(table.room_code);
+        const session_token = table && heldSeat(table.room_code)?.session;
         if (!player_name && !session_token) return null;
         return api<PartyGrant>(`/party/${encodeURIComponent(id)}`, token, { player_name, session_token });
       }),

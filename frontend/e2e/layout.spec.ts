@@ -161,7 +161,7 @@ test('trump, the led color and what the trick is worth share one line', async ({
   expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(6);
 });
 
-for (const path of ['/', '/play', '/online', '/rules', '/simulator', '/replay', '/party/broken']) {
+for (const path of ['./', './play', './online', './rules', './simulator', './replay', './party/broken']) {
   test(`${path} fits every phone`, async ({ page }) => {
     await page.goto(path);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();

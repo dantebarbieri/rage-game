@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Browser, type BrowserContextOptions, type Page } from '@playwright/test';
 import { initSync, LocalGame, rule_info } from '../pkg/rage_wasm.js';
 import type { GameView, PlayChoice, RuleInfo, RuleOptions } from '../src/types';
 
@@ -46,7 +46,7 @@ export async function prepare(page: Page, rules: Partial<RuleOptions>, seats: Te
 }
 
 export async function deal(page: Page) {
-  await page.goto('/play');
+  await page.goto('./play');
   // The account bar can push the button away from under the first click.
   await expect(async () => {
     await page.getByRole('button', { name: 'Deal the cards' }).click({ timeout: 5000 });
@@ -209,7 +209,7 @@ export const accusation = (seats: TestSeat[], legal: boolean) =>
   );
 
 export async function openSave(page: Page, text: string) {
-  await page.goto('/play');
+  await page.goto('./play');
   const games = page.getByRole('link', { name: 'Continue', exact: true });
   await expect(page.getByRole('heading', { name: 'Saved games' })).toBeVisible();
   const before = await games.count();
@@ -220,4 +220,56 @@ export async function openSave(page: Page, text: string) {
   await expect(games).toHaveCount(before + 1);
   await games.first().click();
   await page.waitForURL(/\/play\/.+/);
+}
+
+/** A person with their own browser. */
+export async function person(browser: Browser, name: string, options: BrowserContextOptions = {}) {
+  const context = await browser.newContext({ reducedMotion: 'reduce', ...options });
+  context.setDefaultTimeout(20_000);
+  await context.addInitScript((who) => {
+    localStorage.setItem('rage.name', who);
+    if (!localStorage.getItem('rage.settings')) {
+      localStorage.setItem('rage.settings', '{"speed":"instant"}');
+    }
+  }, name);
+  const page = await context.newPage();
+  const urls: string[] = [];
+  page.on('request', (r) => urls.push(r.url()));
+  const sent: string[] = [];
+  page.on('websocket', (ws) => {
+    urls.push(ws.url());
+    ws.on('framesent', (frame) => sent.push(String(frame.payload)));
+  });
+  return { page, context, urls, sent };
+}
+
+export async function openTable(page: Page, rules: string, seats: number) {
+  await page.goto('./online');
+  await page.getByText(rules, { exact: true }).first().click();
+  await page.getByRole('combobox', { name: 'Seats' }).selectOption(String(seats));
+  await page.getByRole('button', { name: 'Start a table' }).click();
+  await page.waitForURL(/\/rooms\/.+/);
+  return page.url().split('/').at(-1)!;
+}
+
+export async function sit(page: Page, code: string) {
+  await page.goto(`./rooms/${code}`);
+  await page.getByRole('button', { name: 'Take a seat' }).click();
+  await expect(page.getByText('(you)')).toBeVisible();
+}
+
+export const start = (page: Page) => page.getByRole('button', { name: 'Deal the cards' }).click();
+export const mine = (page: Page) => page.locator('[data-part=status][data-mine]').count();
+const readyButton = (page: Page) => page.getByRole('button', { name: /^Ready for round/ });
+export const over = (page: Page) => page.getByRole('heading', { name: /wins?!?$|share the win/ });
+/** Everyone does what is asked of them, once. */
+export async function round(pages: Page[]) {
+  let moved = false;
+  for (const page of pages) {
+    if (await readyButton(page).isVisible()) {
+      await readyButton(page).click({ timeout: 3000 }).catch(() => {});
+      moved = true;
+    } else if (await step(page)) moved = true;
+  }
+  if (!moved) await pages[0].waitForTimeout(30);
 }

@@ -9,7 +9,7 @@ import RoomRoute from '@/routes/room';
 
 vi.mock('@/lib/accounts', () => {
   const online = { meta: {}, unreachable: false, retry: () => {}, client: null };
-  const account = { account: null, status: 'idle', client: null, getToken: async () => null };
+  const account = { account: null, status: 'idle', client: null, ask: async (request: (token: null, account: null) => unknown) => request(null, null) };
   return { useOnline: () => online, useAccount: () => account, useWaited: () => true };
 });
 
@@ -125,7 +125,7 @@ test('hidden past the release of the seat, then back: seated again under the sam
   await close(GONE);
   expect(joins).toEqual([]);
   await see('visible');
-  expect(joins).toMatchObject([{ path: `/api/party/${ID}`, player_name: 'Mom' }]);
+  expect(joins).toMatchObject([{ path: `/rage/api/party/${ID}`, player_name: 'Mom' }]);
   expect(where()).toBe('/rooms/SECOND');
   await welcome();
   expect(screen.getByText('(you)')).toBeInTheDocument();

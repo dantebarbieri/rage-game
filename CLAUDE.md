@@ -33,6 +33,7 @@ cargo run --release -p rage-core --example arena -- pair challenges 4 3000 Maste
 cargo run --release -p rage-core --example arena -- balance challenges 4 800 5,10,5,5
 RAGE_PORT=3103 ADMIN_ADDR= cargo run -p rage-server       # add STATE_DIR to keep games
 cargo run --release -p rage-server --bin rage-calibrate -- --check
+bash scripts/check-frontend.sh http://localhost:8080      # a running nginx with docker/nginx.conf
 ```
 
 In `frontend/`:
@@ -80,7 +81,12 @@ node scripts/shots.mjs 'play8-phone'   # screenshots into shots/, needs `pnpm pr
 - **Colors are never the only sign.** Suits have marks, bids have arrows, checks and crosses.
 - **The table fits without scrolling** from 320x568 up, also sideways. `e2e/layout.spec.ts`
   measures it with 2, 4 and 8 players.
-- **`/party/` and `/api/` never come from the service worker.**
+- **`/party/`, `/shared/` and `/api/` never come from the service worker.**
+- **The host is shared with other games.** Everything lives under `/rage/`. The router adds that to
+  its own links; every other address starts with `BASE` from `lib/paths.ts`. Names in storage start
+  with `rage.`, and caches with `rage-`.
+- **Nobody needs an account for a casual game.** Someone signed out plays by name and is never made
+  a guest unasked. Someone who is known never becomes a name because accounts are out of reach.
 
 ## Style
 

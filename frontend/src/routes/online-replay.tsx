@@ -11,18 +11,23 @@ import { ReplayViewer } from '@/routes/replay';
 export default function OnlineReplayRoute() {
   const { id = '' } = useParams();
   const { meta, unreachable, retry } = useOnline();
-  const { status, account, getToken } = useAccount();
+  const { status, account, client, ask } = useAccount();
   const [game, setGame] = useState<{ text: string; bots: (SeatBot | null)[] } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  /** The server has no such replay for this player. */
+  const [missing, setMissing] = useState(false);
+  const [tries, setTries] = useState(0);
+  const signedOut = status === 'ready' && !account;
   const known = meta !== null && (!meta.accounts || status === 'ready' || status === 'unavailable');
 
   useEffect(() => {
     if (!known) return;
     let current = true;
     setProblem(null);
+    setMissing(false);
     void (async () => {
       try {
-        const bundle = await api<ReplayBundle>(`/replays/${encodeURIComponent(id)}`, await getToken());
+        const bundle = await ask((token) => api<ReplayBundle>(`/replays/${encodeURIComponent(id)}`, token));
         const text = JSON.stringify(bundle.save);
         new Replay(text);
         const bots = bundle.seats.map(({ bot_strategy: strategy = null, forfeited }) =>
@@ -31,18 +36,23 @@ export default function OnlineReplayRoute() {
         if (current) setGame({ text, bots });
       } catch (error) {
         if (!current) return;
-        const missing = error instanceof ServerError && error.status === 404;
+        const none = error instanceof ServerError && error.status === 404;
+        setMissing(none);
         setProblem(
-          missing
-            ? 'There is no finished game here, or it belongs to other players. If you played in it with an account, connect that account first.'
-            : errorText(error),
+          !none
+            ? errorText(error)
+            : status === 'unavailable'
+              ? 'There is no finished game here for you to watch. If you played in it with an account, wait until accounts can be reached again.'
+              : `There is no finished game here, or it belongs to other players.${
+                  meta?.accounts ? ` If you played in it with ${signedOut ? 'an' : 'another'} account, sign in with that one.` : ''
+                }`,
         );
       }
     })();
     return () => {
       current = false;
     };
-  }, [id, known, account?.id, getToken]);
+  }, [id, known, meta?.accounts, status, signedOut, account?.id, ask, tries]);
 
   return (
     <main className="mx-auto max-w-5xl space-y-6 gutter py-6">
@@ -53,7 +63,15 @@ export default function OnlineReplayRoute() {
         <div className="max-w-lg space-y-4">
           <p role="alert">{problem ?? 'The server cannot be reached.'}</p>
           <div className="flex gap-2">
-            {unreachable && <Button onClick={retry}>Try again</Button>}
+            {unreachable ? (
+              <Button onClick={retry}>Try again</Button>
+            ) : missing && signedOut && client ? (
+              <Button asChild>
+                <a href={client.loginUrl()}>Sign in</a>
+              </Button>
+            ) : (
+              !missing && <Button onClick={() => setTries((n) => n + 1)}>Try again</Button>
+            )}
             <Button variant="outline" asChild>
               <Link to="/replay">Replays on this device</Link>
             </Button>

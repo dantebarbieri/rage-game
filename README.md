@@ -41,7 +41,10 @@ The page needs Node 24, pnpm and wasm-pack:
 cd frontend
 pnpm install
 pnpm wasm                  # builds the engine into frontend/pkg
-pnpm dev                   # http://localhost:5185
+pnpm dev                   # http://localhost:5185/rage/
 ```
 
 For online play, start the server as above.
+
+The page always lives under `/rage/`, on a host it shares with other games. The proxy in front
+removes that from every request, and `docker compose up` works without one.

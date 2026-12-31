@@ -46,7 +46,7 @@ for (const [name, rules, labels] of OTHERS) {
   test(`a whole game with ${name}, set up by hand`, async ({ page }) => {
     test.setTimeout(300_000);
     await prepare(page, {}, [YOU, ...BOTS.slice(0, 2)]);
-    await page.goto('/play');
+    await page.goto('./play');
     await page.getByText('More options').click();
     for (const label of labels) await page.getByText(label, { exact: true }).click();
     await page.getByRole('button', { name: 'Deal the cards' }).click();
@@ -184,7 +184,7 @@ test('a game goes on where it was left', async ({ page }) => {
   await play(page, async () => (await page.locator('.hand-card').count()) === 7);
   await page.reload();
   await expect(page.locator('.hand-card')).toHaveCount(7);
-  await page.goto('/');
+  await page.goto('./');
   await page.getByRole('link', { name: 'Continue round 1' }).click();
   await expect(page.locator('.hand-card')).toHaveCount(7);
 });
@@ -210,7 +210,7 @@ test('two people share a device without seeing each other’s cards', async ({ p
 test('the pages have no accessibility problems', async ({ page }) => {
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme });
-    for (const path of ['/', '/play', '/rules', '/simulator', '/replay', '/online']) {
+    for (const path of ['./', './play', './rules', './simulator', './replay', './online']) {
       await page.goto(path);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       await axe(page, `${path}, ${colorScheme}`);

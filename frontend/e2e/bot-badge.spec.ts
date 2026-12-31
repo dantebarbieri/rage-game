@@ -108,7 +108,7 @@ test('a mouse opens it by being there, and a click keeps it', async ({ page, has
   await expect(bubble(page)).toHaveCount(0);
 
   // A badge that scrolls to a mouse that does not move stays shut too.
-  await page.goto('/play');
+  await page.goto('./play');
   await page.setViewportSize({ width: 1000, height: 500 });
   const box = (await badges(page).first().boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 - 150);
@@ -227,7 +227,7 @@ test('a challenge and a badge do not get in each other’s way', async ({ page }
 
 test('setup, lobby, scores, results and replay have it too', async ({ page }) => {
   await slow(page);
-  await page.goto('/play');
+  await page.goto('./play');
   await press(badges(page).first());
   await expect(bubble(page)).toBeVisible();
   await page.evaluate(() => window.scrollBy(0, 200));
@@ -243,7 +243,7 @@ test('setup, lobby, scores, results and replay have it too', async ({ page }) =>
   await expect(bubble(page)).toContainText('Always thinks its hand is better');
   expect(await misplaced(page)).toEqual([]);
 
-  await page.goto('/online');
+  await page.goto('./online');
   await page.getByRole('button', { name: 'Start a table' }).click();
   await page.getByRole('button', { name: 'Fill open seats with bots' }).click();
   const mia = page.getByRole('button', { name: 'Mia is a bot: Steady' });
@@ -282,7 +282,7 @@ test('a bot in the seat of someone who left, or may come back', async ({ page })
       send(String(m));
     });
   });
-  await page.goto('/online');
+  await page.goto('./online');
   await page.getByRole('combobox', { name: 'Seats' }).selectOption('8');
   await page.getByRole('button', { name: 'Start a table' }).click();
   await page.getByRole('button', { name: 'Fill open seats with bots' }).click();

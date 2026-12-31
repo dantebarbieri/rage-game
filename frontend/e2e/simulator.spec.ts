@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { axe } from './axe';
 
 test('a batch runs, with numbers for every bot and any game to watch', async ({ page }) => {
-  await page.goto('/simulator');
+  await page.goto('./simulator');
   await page.getByText('Challenges', { exact: true }).click();
   await page.getByLabel(/^Games/).fill('20');
   for (const i of [0, 1]) await page.getByRole('combobox', { name: new RegExp(`${i + 1}`) }).first().selectOption('Steady');

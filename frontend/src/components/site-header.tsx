@@ -2,10 +2,11 @@ import { useState } from 'react';
 import { Moon, Sun } from 'lucide-react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
+import { BASE } from '@/lib/paths';
 import { cn } from '@/lib/utils';
 
-/** Where people choose between this game and the others. */
-export const ALL_GAMES = 'https://accounts.danteb.com/';
+/** Where people choose between this game and the others, outside this app. */
+export const ALL_GAMES = '/';
 
 const LINKS = [
   { to: '/play', label: 'Play' },
@@ -48,7 +49,7 @@ export function SiteHeader() {
           className="mr-auto flex items-center gap-2 rounded-md touch:min-h-11 touch:min-w-11"
           aria-label="Rage, home"
         >
-          <img src="/favicon.svg" alt="" className="size-8" />
+          <img src={`${BASE}/favicon.svg`} alt="" className="size-8" />
           <span className="title text-2xl max-sm:hidden">Rage</span>
         </Link>
         {/* Too narrow for everything: the links get a line of their own. */}

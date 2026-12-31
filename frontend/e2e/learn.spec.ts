@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { main } from './helpers';
 
 test('the quiz explains every trick', async ({ page }) => {
-  await page.goto('/rules');
+  await page.goto('./rules');
   await expect(page.getByText('unofficial fan project').first()).toBeVisible();
   const quiz = page.locator('[data-lesson=tricks]');
   await quiz.getByRole('listitem').nth(3).getByRole('button').click();
@@ -16,7 +16,7 @@ test('the quiz explains every trick', async ({ page }) => {
 });
 
 test('the lesson is a real round with a word for every step', async ({ page }) => {
-  await page.goto('/rules');
+  await page.goto('./rules');
   const lesson = page.locator('[data-lesson=first_round]');
   const coach = lesson.locator('[data-part=coach]');
   await expect(coach).toContainText('A bid of 1 looks right here.');

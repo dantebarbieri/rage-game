@@ -66,7 +66,8 @@ export default function OnlineReplayRoute() {
         <ReplayViewer key={id} {...game} onReview={(seat, review) => void recordReview(client, id, game.ownSeat, seat, review)} />
       ) : unreachable || problem ? (
         <div className="max-w-lg space-y-4">
-          <p role="alert">{problem ?? 'The server cannot be reached.'}</p>
+          {/* If access changed while sharing, the dialog announces the error. */}
+          <p role={game?.id === id ? 'status' : 'alert'}>{problem ?? 'The server cannot be reached.'}</p>
           <div className="flex gap-2">
             {unreachable ? (
               <Button onClick={retry}>Try again</Button>

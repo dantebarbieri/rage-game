@@ -148,6 +148,7 @@ test('a round is entered, counted and followed by the next', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Start the scorecard' }));
   const { id, details } = listScorecards()[0];
   expect(details).toEqual({ ...gameInfo().defaults, ruleset: 'challenges' });
+  await userEvent.click(screen.getByLabelText('Detailed scoring by default'));
   expect(screen.getByLabelText('Ann, challenge points')).toBeInTheDocument();
   for (const [name, bid, tricks] of [
     ['Ann', '4', '4'],
@@ -161,10 +162,22 @@ test('a round is entered, counted and followed by the next', async () => {
   expect(screen.getByRole('heading', { name: 'Round 2' })).toBeInTheDocument();
 });
 
-test('the challenge column is left out of Fair Play', () => {
+test('the challenge column is left out of Fair Play', async () => {
   const game = createGame(['Ann', 'Bo'], 0, gameInfo().defaults);
   saveScorecard(game);
   open(`/scorecard/${game.id}`);
+  if (!screen.queryByLabelText('Ann, Mad cards')) await userEvent.click(screen.getByLabelText('Detailed scoring by default'));
   expect(screen.getByLabelText('Ann, Mad cards')).toBeInTheDocument();
   expect(screen.queryByLabelText('Ann, challenge points')).toBeNull();
+});
+
+test('quick scores are signed and show up without a made bid', async () => {
+  localStorage.removeItem('rage.detailed');
+  const game = createGame(['Ann', 'Bo'], 0, gameInfo().defaults);
+  saveScorecard(game);
+  open(`/scorecard/${game.id}`);
+  await userEvent.type(screen.getByLabelText('Ann, points'), '-5{Enter}');
+  await userEvent.type(screen.getByLabelText('Bo, points'), '0{Enter}');
+  const saved = getScorecard(game.id)!;
+  expect(sheetView(saved.players, saved.rounds).totals).toEqual([-5, 0]);
 });

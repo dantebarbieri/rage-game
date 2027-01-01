@@ -23,6 +23,7 @@ import {
   roundComplete,
   saveScorecard,
   setEntry,
+  setPoints,
   sheetView,
   standings,
   sumOf,
@@ -33,9 +34,7 @@ import {
 import { cn } from '@/lib/utils';
 
 function ManualBadge() {
-  return (
-    <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">Manual</span>
-  );
+  return <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">Manual</span>;
 }
 
 function when(iso: string): string {
@@ -63,8 +62,7 @@ function PastGames() {
                   <ManualBadge />
                 </p>
                 <p className="text-sm text-muted-foreground">
-                  {when(game.startedAt)},{' '}
-                  {round === null ? `won by ${winners?.join(' and ')}` : `round ${round + 1} of ${game.rounds.length}`}
+                  {when(game.startedAt)}, {round === null ? `won by ${winners?.join(' and ')}` : `round ${round + 1} of ${game.rounds.length}`}
                 </p>
               </div>
               <Button asChild size="sm">
@@ -141,9 +139,7 @@ export function ScorecardSetupRoute() {
     <main className="mx-auto max-w-lg space-y-8 gutter py-6">
       <div className="space-y-2">
         <h1 className="title text-4xl">Score a table game</h1>
-        <p className="text-muted-foreground">
-          Playing with real cards? Enter what everyone bids and wins, and the points add up. It works offline and is saved on this device.
-        </p>
+        <p className="text-muted-foreground">Enter points or track bids and tricks. Your scorecard works offline and is saved on this device.</p>
       </div>
       <form onSubmit={start} className="space-y-4">
         <fieldset className="space-y-2">
@@ -158,14 +154,7 @@ export function ScorecardSetupRoute() {
                 enterKeyHint="next"
                 onChange={(e) => update(names.map((n, at) => (at === i ? e.target.value : n)))}
               />
-              <Button
-                type="button"
-                size="icon-sm"
-                variant="ghost"
-                aria-label={`Move player ${i + 1} up`}
-                disabled={i === 0}
-                onClick={() => move(i, -1)}
-              >
+              <Button type="button" size="icon-sm" variant="ghost" aria-label={`Move player ${i + 1} up`} disabled={i === 0} onClick={() => move(i, -1)}>
                 <ArrowUp />
               </Button>
               <Button
@@ -190,13 +179,7 @@ export function ScorecardSetupRoute() {
               </Button>
             </div>
           ))}
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={names.length >= gameInfo().max_players}
-            onClick={() => update([...names, ''])}
-          >
+          <Button type="button" variant="outline" size="sm" disabled={names.length >= gameInfo().max_players} onClick={() => update([...names, ''])}>
             Add a player
           </Button>
         </fieldset>
@@ -227,6 +210,8 @@ export function ScorecardSetupRoute() {
 
 /** One line of the round: what a player bid and won, and the points for it. */
 function PlayerEntry({
+  preferred,
+  onPoints,
   game,
   round,
   player,
@@ -237,6 +222,8 @@ function PlayerEntry({
   round: number;
   player: ManualPlayer;
   columns: string;
+  preferred: boolean;
+  onPoints: (points: number | null) => void;
   onChange: (part: Partial<Entry>) => void;
 }) {
   const entry = entryOf(game.rounds[round], player.seatId);
@@ -260,7 +247,9 @@ function PlayerEntry({
       ))}
     </NativeSelect>
   );
-  const exact = points !== undefined && entry.bid === entry.tricks;
+  const [override, setOverride] = useState<boolean | null>(null);
+  const detailed = override ?? (game.rounds[round].entries[player.seatId] ? true : points === undefined && preferred);
+  const exact = points !== undefined && entry.bid !== null && entry.bid === entry.tricks;
   return (
     <li className="space-y-1 py-2">
       <p className="flex items-baseline justify-between gap-2">
@@ -275,19 +264,58 @@ function PlayerEntry({
           )}
         </span>
       </p>
-      <div className={cn('grid gap-1.5', columns)}>
-        {pick('bid', 'bid', upTo(handSize(game, round)))}
-        {pick('tricks', 'tricks won', upTo(handSize(game, round)))}
-        {pick('bonus', 'Bonus cards', upTo(bonus_cards))}
-        {pick('mad', 'Mad cards', upTo(mad_cards))}
-        {has_challenges && pick('challenge', 'challenge points', upTo(20).map((i) => (10 - i) * step), (n) => (n ? signed(n) : '0'))}
-      </div>
+      <button className="text-sm underline" onClick={() => setOverride(!detailed)}>
+        {detailed ? 'Quick points' : 'Enter details'}
+      </button>
+      {!detailed ? (
+        <input
+          type="number"
+          min={-1000000}
+          max={1000000}
+          aria-label={`${player.name}, points`}
+          className="block w-full rounded border p-2"
+          key={String(points)}
+          defaultValue={points ?? ''}
+          onBlur={(e) => {
+            const input = e.currentTarget;
+            if (!input.validity.valid) {
+              input.value = String(points ?? '');
+              return;
+            }
+            const n = input.value === '' ? null : input.valueAsNumber;
+            if (n !== (points ?? null)) onPoints(n);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              const next = e.currentTarget.closest('li')?.nextElementSibling?.querySelector<HTMLElement>('input,select');
+              e.currentTarget.blur();
+              next?.focus();
+            }
+          }}
+        />
+      ) : (
+        <div className={cn('grid gap-1.5', columns)}>
+          {pick('bid', 'bid', upTo(handSize(game, round)))}
+          {pick('tricks', 'tricks won', upTo(handSize(game, round)))}
+          {pick('bonus', 'Bonus cards', upTo(bonus_cards))}
+          {pick('mad', 'Mad cards', upTo(mad_cards))}
+          {has_challenges &&
+            pick(
+              'challenge',
+              'challenge points',
+              upTo(20).map((i) => (10 - i) * step),
+              (n) => (n ? signed(n) : '0'),
+            )}
+        </div>
+      )}
     </li>
   );
 }
 
 function RoundEntry({ game, round, onChange }: { game: ManualGame; round: number; onChange: (game: ManualGame) => void }) {
   const challenges = ruleInfo(game.details).has_challenges;
+  const [preferred, setPreferred] = useState(() => localStorage.getItem('rage.detailed') === '1');
   const columns = challenges ? 'grid-cols-5' : 'grid-cols-4';
   const size = handSize(game, round);
   const bids = sumOf(game, round, 'bid');
@@ -295,6 +323,17 @@ function RoundEntry({ game, round, onChange }: { game: ManualGame; round: number
   return (
     <section aria-label="This round" className="space-y-2 rounded-xl border bg-card p-3 sm:p-4">
       <h2 className="title text-2xl">Round {round + 1}</h2>
+      <label>
+        <input
+          type="checkbox"
+          checked={preferred}
+          onChange={(e) => {
+            setPreferred(e.target.checked);
+            localStorage.setItem('rage.detailed', e.target.checked ? '1' : '0');
+          }}
+        />{' '}
+        Detailed scoring by default
+      </label>
       <p className="text-sm text-muted-foreground">
         {size} {size === 1 ? 'card' : 'cards'} each. {dealer(game, round).name} deals.
       </p>
@@ -308,7 +347,9 @@ function RoundEntry({ game, round, onChange }: { game: ManualGame; round: number
       <ul className="divide-y">
         {game.players.map((p) => (
           <PlayerEntry
-            key={p.seatId}
+            key={`${round}:${p.seatId}:${preferred}`}
+            preferred={preferred}
+            onPoints={(points) => onChange(setPoints(game, round, p.seatId, points))}
             game={game}
             round={round}
             player={p}
@@ -324,7 +365,7 @@ function RoundEntry({ game, round, onChange }: { game: ManualGame; round: number
       <Button
         size="sm"
         variant="ghost"
-        disabled={Object.keys(game.rounds[round].entries).length === 0}
+        disabled={!Object.keys(game.rounds[round].entries).length && !Object.keys(game.rounds[round].scores).length}
         onClick={() => {
           if (window.confirm(`Clear everything in round ${round + 1}?`)) onChange(clearRound(game, round));
         }}
@@ -341,9 +382,7 @@ function FinalStandings({ game }: { game: ManualGame }) {
   return (
     <section aria-labelledby="standings" className="space-y-3 rounded-xl bg-table p-5 text-table-foreground">
       <h2 id="standings" className="title text-4xl">
-        {winners.length > 1
-          ? `A tie: ${winners.map((w) => w.name).join(' and ')} win`
-          : `${winners[0].name} wins`}
+        {winners.length > 1 ? `A tie: ${winners.map((w) => w.name).join(' and ')} win` : `${winners[0].name} wins`}
       </h2>
       <ol className="space-y-1">
         {table.map((s) => (

@@ -107,8 +107,7 @@ export function createGame(names: string[], firstDealer: number, rules: RuleOpti
   };
 }
 
-export const entryOf = (round: ManualRound, seatId: string): Entry =>
-  round.entries[seatId] ?? { bid: null, tricks: null, bonus: 0, mad: 0, challenge: 0 };
+export const entryOf = (round: ManualRound, seatId: string): Entry => round.entries[seatId] ?? { bid: null, tricks: null, bonus: 0, mad: 0, challenge: 0 };
 
 export function roundComplete(game: ManualGame, round: number): boolean {
   return game.players.every((p) => typeof game.rounds[round].scores[p.seatId] === 'number');
@@ -132,9 +131,7 @@ export function standings(game: ManualGame): Standing[] {
     name,
     total: game.rounds.reduce((sum, r) => sum + (r.scores[seatId] ?? 0), 0),
   }));
-  return all
-    .map((s) => ({ ...s, place: all.filter((other) => other.total > s.total).length + 1 }))
-    .sort((a, b) => a.place - b.place);
+  return all.map((s) => ({ ...s, place: all.filter((other) => other.total > s.total).length + 1 })).sort((a, b) => a.place - b.place);
 }
 
 /** Sets finishedAt and result when every round is in, and clears them when not. */
@@ -163,21 +160,34 @@ export function setEntry(game: ManualGame, round: number, seatId: string, part: 
   return withRound(game, round, { scores, entries: { ...old.entries, [seatId]: entry } }, now);
 }
 
+export function setPoints(game: ManualGame, round: number, seatId: string, points: number | null, now = new Date()) {
+  if (points !== null && (!Number.isInteger(points) || Math.abs(points) > 1000000)) return game;
+  const old = game.rounds[round];
+  const entries = { ...old.entries };
+  const scores = { ...old.scores };
+  delete entries[seatId];
+  if (points === null) delete scores[seatId];
+  else scores[seatId] = points;
+  return withRound(game, round, { entries, scores }, now);
+}
+
 export function clearRound(game: ManualGame, round: number, now = new Date()): ManualGame {
   return withRound(game, round, { scores: {}, entries: {} }, now);
 }
 
-type SheetView = Pick<GameView, 'player_names' | 'viewer' | 'phase' | 'results' | 'totals' | 'challenge_points'>;
+type SheetResult = GameView['results'][number][number] | { points: number; bid: null; tricks: null };
+export type SheetView = Pick<GameView, 'player_names' | 'viewer' | 'phase' | 'totals' | 'challenge_points'> & { results: SheetResult[][] };
 
 /** What the score sheet of a game shows, from the rounds that are complete. */
 export function sheetView(players: ManualPlayer[], rounds: { scores?: unknown; entries?: unknown }[]): SheetView {
   const results = rounds.flatMap((round) => {
     const scores = (round.scores ?? {}) as Record<string, number>;
     const entries = (round.entries ?? {}) as Record<string, Entry>;
-    const row = players.flatMap(({ seatId }) => {
+    const row = players.flatMap<SheetResult>(({ seatId }) => {
       const { bid, tricks, bonus, mad, challenge } = entries[seatId] ?? {};
       const points = scores[seatId];
-      if (typeof points !== 'number' || typeof bid !== 'number' || typeof tricks !== 'number') return [];
+      if (typeof points !== 'number') return [];
+      if (typeof bid !== 'number' || typeof tricks !== 'number') return [{ points, bid: null, tricks: null }];
       return [{ bid, tricks, bonus: bonus ?? 0, mad: mad ?? 0, challenge_points: challenge ?? 0, points }];
     });
     return row.length === players.length ? [row] : [];

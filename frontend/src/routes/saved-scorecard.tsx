@@ -92,6 +92,19 @@ function SheetPage({
       {card && (
         <div className="rounded-xl border bg-card p-4 max-[374px]:p-1.5">
           <ScoreSheet view={sheetView(card.sheet.players, card.sheet.rounds)} />
+          {sheetView(card.sheet.players, card.sheet.rounds).results.map((round, i) =>
+            round.some((r) => r.bid !== null) ? (
+              <details key={i}>
+                <summary>Round {i + 1} details</summary>
+                {round.map((r, j) => (
+                  <p key={j}>
+                    {card.sheet.players[j].name}: {r.points} points
+                    {r.bid !== null && ` (bid ${r.bid}, won ${r.tricks}, Bonus ${r.bonus}, Mad ${r.mad}, challenge points ${r.challenge_points})`}
+                  </p>
+                ))}
+              </details>
+            ) : null,
+          )}
         </div>
       )}
       <div className="flex flex-wrap gap-2">

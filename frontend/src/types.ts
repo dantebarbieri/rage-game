@@ -201,10 +201,33 @@ export interface SaveInfo {
 }
 
 export interface ReplayInfo {
+  reviewable: boolean;
   rules: RuleOptions;
   seats: Seat[];
   actions: number;
   rounds: number[];
+}
+
+export interface Forecast {
+  action: Extract<PlayerAction, { type: 'bid' | 'play' | 'replace' }>;
+  margin: number;
+  exact: number;
+}
+
+export interface Review {
+  decisions: {
+    index: number;
+    round: number;
+    actual: Forecast;
+    alternative: Forecast;
+    samples: number;
+    options: number;
+  }[];
+  trumps_and_wilds: number;
+  expected: number;
+  skipped_bluffs: number;
+  loss: number;
+  estimate: { rating: number; lower: number; upper: number } | null;
 }
 
 export interface ReplayFrame {

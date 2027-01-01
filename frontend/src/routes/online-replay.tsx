@@ -5,6 +5,7 @@ import { ShareReplay } from '@/components/online/share-replay';
 import { Button } from '@/components/ui/button';
 import { useAccount, useOnline } from '@/lib/accounts';
 import { errorText, Replay } from '@/lib/engine';
+import { recordReview } from '@/lib/review';
 import { api, ServerError, type ReplayBundle } from '@/lib/server';
 import { ReplayViewer } from '@/routes/replay';
 
@@ -13,7 +14,7 @@ export default function OnlineReplayRoute() {
   const { id = '' } = useParams();
   const { meta, unreachable, retry } = useOnline();
   const { status, account, client, ask } = useAccount();
-  const [game, setGame] = useState<{ text: string; bots: (SeatBot | null)[] } | null>(null);
+  const [game, setGame] = useState<{ text: string; bots: (SeatBot | null)[]; ownSeat?: number; id: string; owner?: string } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   /** The server has no such replay for this player. */
   const [missing, setMissing] = useState(false);
@@ -31,7 +32,10 @@ export default function OnlineReplayRoute() {
         const bundle = await ask((token) => api<ReplayBundle>(`/replays/${encodeURIComponent(id)}`, token));
         const text = JSON.stringify(bundle.save);
         new Replay(text);
-        if (current) setGame({ text, bots: botsIn(bundle.seats) });
+        const ownSeat = bundle.finished && account?.kind === 'full'
+          ? bundle.seats.find(s => s.account_id === account.id && !s.forfeited && !s.bot_strategy)?.seat
+          : undefined;
+        if (current) setGame({ text, bots: botsIn(bundle.seats), ownSeat, id, owner: account?.id });
       } catch (error) {
         if (!current) return;
         const none = error instanceof ServerError && error.status === 404;
@@ -58,11 +62,12 @@ export default function OnlineReplayRoute() {
         <h1 className="title text-4xl">Replay</h1>
         <ShareReplay id={id} variant="outline" />
       </div>
-      {game ? (
-        <ReplayViewer {...game} />
+      {game && game.id === id && game.owner === account?.id ? (
+        <ReplayViewer key={id} {...game} onReview={(seat, review) => void recordReview(client, id, game.ownSeat, seat, review)} />
       ) : unreachable || problem ? (
         <div className="max-w-lg space-y-4">
-          <p role="alert">{problem ?? 'The server cannot be reached.'}</p>
+          {/* If access changed while sharing, the dialog announces the error. */}
+          <p role={game?.id === id ? 'status' : 'alert'}>{problem ?? 'The server cannot be reached.'}</p>
           <div className="flex gap-2">
             {unreachable ? (
               <Button onClick={retry}>Try again</Button>

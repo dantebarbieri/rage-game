@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { gameInfo, loadEngine, LocalGame } from '@/lib/engine';
-import { enqueue, flush, isWaiting, remember, settle, submissionFor, unclaimed, waiting } from '@/lib/local-history';
+import { enqueue, flush, historyReceipt, isWaiting, remember, settle, submissionFor, unclaimed, waiting } from '@/lib/local-history';
 import { newGameId } from '@/lib/saves';
 
 beforeAll(() => loadEngine(readFileSync(path.resolve(import.meta.dirname, '../../pkg/rage_wasm_bg.wasm'))));
@@ -52,9 +52,11 @@ test('a game waits until the server takes it', async () => {
   expect(fetch).toHaveBeenCalledTimes(1);
 
   vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_000);
-  fetch.mockResolvedValue(new Response('{}'));
+  fetch.mockResolvedValue(new Response('{"local_ref":"saved"}'));
   await flush(ROBIN.id, async () => 'token');
   expect(waiting()).toHaveLength(0);
+  expect(historyReceipt(submission.client_game_id, ROBIN.id)?.ref).toBe('saved');
+  expect(historyReceipt(submission.client_game_id, ANNA.id)).toBeUndefined();
 });
 
 test('a game finished before any account was known is only sent once someone claims it', async () => {

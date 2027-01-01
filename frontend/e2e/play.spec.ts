@@ -30,6 +30,11 @@ test('a whole game, its scores and its replay', async ({ page }) => {
   await page.getByRole('slider').fill('30');
   await expect(page.getByRole('region', { name: /hand$/ })).toHaveCount(4);
   await axe(page, 'the replay');
+  await page.getByRole('button', { name: 'Review decisions' }).click();
+  await expect(page.getByText(/Single-game Elo/)).toBeVisible();
+  await expect(page.getByText(/Deal luck/)).toBeVisible();
+  await page.getByRole('button', { name: /See move/ }).first().click();
+  await expect(page.getByRole('region', { name: /hand$/ })).toHaveCount(1);
 });
 
 const OTHERS: [string, Partial<RuleOptions>, string[]][] = [

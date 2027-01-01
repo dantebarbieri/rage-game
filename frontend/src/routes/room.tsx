@@ -518,6 +518,11 @@ function OnlineTable({
                 <Link to={`/replay/${room.last_replay_ref}`}>Watch the replay</Link>
               </Button>
             )}
+            {room.last_replay_ref && (
+              <Button size="lg" variant="secondary" asChild>
+                <Link to={`/replay/${room.last_replay_ref}?review=${you ?? ''}`}>Review decisions</Link>
+              </Button>
+            )}
             {room.last_replay_ref && you !== null && (
               <ShareReplay id={room.last_replay_ref} size="lg" variant="secondary" />
             )}

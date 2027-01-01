@@ -6,12 +6,16 @@ import { TrickFacts } from '@/components/game/color-pill';
 import { BotBadge, botsOf, type SeatBot } from '@/components/game/bot-badge';
 import { BotTypes } from '@/components/game/bot-types';
 import { RoundResults, ScoreSheet } from '@/components/game/results';
+import { GameReview, type ReviewProps } from '@/components/game/review';
 import { Seats } from '@/components/game/seats';
 import { ImportSave } from '@/components/import-save';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/field';
 import { cardInText, parseCard, sortHand } from '@/lib/cards';
 import { errorText, Replay } from '@/lib/engine';
+import { useAccount } from '@/lib/accounts';
+import { historyReceipt } from '@/lib/local-history';
+import { recordReview } from '@/lib/review';
 import { rulesName } from '@/lib/rules-text';
 import { clearReplay, getReplay, listGames, setReplay } from '@/lib/saves';
 import { isPlaying, possessive, shownTrick, tricks } from '@/lib/table';
@@ -70,7 +74,7 @@ function OpenHand({ frame, player, cards, bot }: { frame: ReplayFrame; player: n
 }
 
 /** `bots` has what a save leaves out: seats that a bot took over. */
-export function ReplayViewer({ text, bots: given }: { text: string; bots?: (SeatBot | null)[] }) {
+export function ReplayViewer({ text, bots: given, ...review }: ReviewProps & { text: string; bots?: (SeatBot | null)[] }) {
   const replay = useMemo(() => new Replay(text), [text]);
   const { actions, rounds, seats, rules } = replay.info;
   const bots = given ?? botsOf(seats);
@@ -97,6 +101,10 @@ export function ReplayViewer({ text, bots: given }: { text: string; bots?: (Seat
 
   return (
     <div className="space-y-4">
+      {replay.info.reviewable && <GameReview key={text} replay={replay} {...review} go={(at, seat) => {
+        setViewer(seat);
+        go(at);
+      }} />}
       <div className="flex flex-wrap items-end gap-3">
         <label className="min-w-[min(10rem,100%)] flex-1 text-sm font-medium sm:flex-none">
           See the game as
@@ -221,9 +229,12 @@ export function ReplayViewer({ text, bots: given }: { text: string; bots?: (Seat
 }
 
 export default function ReplayRoute() {
+  const { account, client } = useAccount();
   const [text, setText] = useState(getReplay);
   const navigate = useNavigate();
   const finished = useMemo(() => listGames().filter((g) => g.info.finished), []);
+  const stored = finished.find(g => g.text === text);
+  const receipt = stored && account?.kind === 'full' ? historyReceipt(stored.id, account.id) : undefined;
   const open = (next: string) => {
     setReplay(next);
     setText(next);
@@ -255,7 +266,9 @@ export default function ReplayRoute() {
         )}
       </div>
       {problem && <p role="alert">This game cannot be replayed: {problem}</p>}
-      {text && !problem && <ReplayViewer key={text} text={text} />}
+      {text && !problem && <ReplayViewer key={text} text={text} ownSeat={receipt?.seat} onReview={(seat, review) => {
+        if (receipt) void recordReview(client, receipt.ref, receipt.seat, seat, review);
+      }} />}
       {!text && (
         <div className="space-y-4">
           <p className="max-w-prose text-muted-foreground">

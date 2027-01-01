@@ -1,3 +1,5 @@
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { expect, test, type Page } from '@playwright/test';
 import { hand, over, person, round, start, step } from './helpers';
 import { startHost } from './host';
@@ -155,4 +157,46 @@ test('friends with nothing but names meet by invitation, play and share the repl
   expect(ann.page.url()).toBe(eve.page.url());
   await expect(ann.page.getByText('Mom', { exact: true })).toBeVisible();
   for (const { context } of [ann, ben, eve]) await context.close();
+});
+
+test('a shared replay opens for anyone with the link, also one from before the move', async ({ browser }) => {
+  const share = await startHost(`http://127.0.0.1:${process.env.SHARE_API_PORT ?? 3203}`);
+  const old = http.createServer((request, response) =>
+    response.writeHead(308, { location: `${share.origin}/rage${request.url}` }).end(),
+  );
+  await new Promise<void>((resolve) => old.listen(0, resolve));
+  const { page, context } = await person(browser, 'Eve', { serviceWorkers: 'allow' });
+  try {
+    const app = `${share.origin}/rage/`;
+    const game = await (await context.request.post(`${app}api/test/game`)).json();
+    const headers = { Authorization: `Bearer ${game.token}` };
+    const { url } = await (await context.request.post(`${app}api/replays/${game.id}/share`, { headers })).json();
+    await page.goto(app);
+    await page.evaluate(async () => void (await navigator.serviceWorker.ready));
+    await page.reload();
+    await page.waitForFunction(() => navigator.serviceWorker.controller);
+    await page.goto('about:blank');
+    share.asked.length = 0;
+
+    for (const from of [`${app.slice(0, -1)}${url}`, `http://localhost:${(old.address() as AddressInfo).port}${url}`]) {
+      await page.goto(from);
+      await expect(page.getByRole('heading', { name: 'A game shared by Robin' })).toBeVisible();
+      expect(page.url()).toBe(`${app.slice(0, -1)}${url}`);
+    }
+    await expect(page.getByRole('link', { name: 'this game as data (JSON)' })).toHaveAttribute('href', `/rage/api${url}`);
+    expect(share.asked.filter((path) => path === `/rage${url}`)).toHaveLength(2);
+    expect(share.asked.filter((path) => path === `/rage/api${url}`)).toHaveLength(2);
+    // Someone who only watches is not asked who they are.
+    expect(share.asked.filter((path) => !path.startsWith('/rage/'))).toEqual([]);
+    const cached = await page.evaluate(async () => {
+      const caches_ = await Promise.all((await caches.keys()).map((name) => caches.open(name)));
+      return (await Promise.all(caches_.map((cache) => cache.keys()))).flat().map((request) => request.url);
+    });
+    expect(cached.length).toBeGreaterThan(0);
+    expect(cached.filter((address) => address.includes('/shared/'))).toEqual([]);
+  } finally {
+    await context.close();
+    share.close();
+    old.close();
+  }
 });

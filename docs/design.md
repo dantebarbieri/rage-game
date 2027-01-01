@@ -355,12 +355,33 @@ it knows.
 
 [calibration.md](calibration.md) says how the bots got their ratings.
 
+### Shared replays
+
+Anyone who played a finished game with an account can make a link to it,
+`/rage/shared/<token>`. The rules, the endpoints and how a deleted account ends its links are in
+[`replay-links.md`](https://github.com/dantebarbieri/game-accounts/blob/main/docs/replay-links.md)
+of game-accounts, and the dialog comes from there too. The links are in the `replay_shares` table
+of `game.db`, which older versions ignore.
+
+`shared.rs` builds the public copy. It takes every stored struct apart field by field, so a new
+field does not compile until someone decides whether to publish it. Names are replaced in all
+three places a bundle has them: its seats, its save and its history. A person who forfeited to a
+bot stays hidden. Every hand and the seed are in it, and so is who broke the rules without being
+caught. The page asks for no account and does not load that code.
+
+That goes for every game in a player's history, also one played on a device. People name the bots
+there as they like, so a bot keeps its name only if it is one of ours or that of a strategy.
+Otherwise it is "Computer 2" and so on, by seat. Games that are only in the browser cannot be
+shared.
+
+One address may change 120 links and open 300 shared replays in 10 minutes.
+
 ### Deployment
 
 The page lives at `/rage/` on a host it shares with other games and with accounts. The proxy in
 front removes `/rage` from every request, so nginx and the server see paths from the root. nginx
 also takes them with the prefix, for `docker compose` without that proxy. Its log leaves out
-whatever may be private in an address: queries, referrers and all that follows `/shared/`.
+whatever may be private in an address: queries, referrers and the tokens of shared replays.
 `scripts/check-frontend.sh` checks a running nginx.
 
 `docker/` builds two images. nginx serves the site and passes `/api/` to `backend:8080`. The
@@ -386,6 +407,9 @@ deploy.
 
 - `rage-server/tests/` plays over real sockets: whole games with eight people, simultaneous
   passes and challenges, late ones, clocks, lost connections, restarts and secrecy.
+- `examples/share-server.rs` is a server whose accounts exist only in memory. The browser tests run
+  it on port 3203 behind its own copy of the site on 5285, and make real links there.
+  `SHARE_WEB_PORT` and `SHARE_API_PORT` move them, as `WEB_PORT` and `API_PORT` do the first pair.
 - `tests/referee.rs` is a second implementation of the rules that shares no code with the
   engine. It works on card text and rebuilds each trick by brute force. Random games for all
   32 settings and 2 to 8 players must agree with it after every move: legal plays, trump, winners, scores,

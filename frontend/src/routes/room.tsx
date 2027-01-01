@@ -8,6 +8,7 @@ import { AccountBar } from '@/components/online/account-bar';
 import { Clock } from '@/components/online/clock';
 import { Lobby } from '@/components/online/lobby';
 import { roomPath, useMatch } from '@/components/online/match';
+import { ShareReplay } from '@/components/online/share-replay';
 import { SiteFooter, SiteHeader } from '@/components/site-header';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/field';
@@ -516,6 +517,9 @@ function OnlineTable({
               <Button size="lg" variant="secondary" asChild>
                 <Link to={`/replay/${room.last_replay_ref}`}>Watch the replay</Link>
               </Button>
+            )}
+            {room.last_replay_ref && you !== null && (
+              <ShareReplay id={room.last_replay_ref} size="lg" variant="secondary" />
             )}
             <Button size="lg" variant="secondary" asChild>
               <Link to="/online">Leave the table</Link>

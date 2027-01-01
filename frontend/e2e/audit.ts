@@ -28,7 +28,7 @@ export function audit(): Finding[] {
     for (let at = el; at; at = parent(at)) if (test(at)) return at;
     return null;
   };
-  const modal = document.querySelector('[role=dialog]');
+  const modal = document.querySelector('[role=dialog]') ?? all('dialog[open]')[0];
   const visible = (el: Element) => {
     const box = el.getBoundingClientRect();
     if (box.width < 2 || box.height < 2) return false;

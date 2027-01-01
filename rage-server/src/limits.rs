@@ -21,6 +21,9 @@ pub const MESSAGE_WINDOW: Duration = Duration::from_secs(10);
 /// Rooms one address may create, and joins it may try, per [`IP_WINDOW`].
 pub const MAX_CREATES: usize = 30;
 pub const MAX_JOINS: usize = 120;
+/// Replay links one address may turn on or off, and shared replays it may open.
+pub const MAX_SHARES: usize = 120;
+pub const MAX_SHARED_VIEWS: usize = 300;
 pub const IP_WINDOW: Duration = Duration::from_secs(600);
 
 /// Counts events per key over a sliding window.

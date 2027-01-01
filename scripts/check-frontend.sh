@@ -41,6 +41,14 @@ if [ $# = 0 ]; then
     expect '^cache-control: no-cache$' "$base/sw.js"
     expect '^HTTP/1.1 404' "$base/assets/missing.js"
     expect '^content-type: application/json' "$base/api/meta"
+    token=0123456789abcdef0123456789abcdef01234567
+    expect '^HTTP/1.1 200' "$base/shared/$token?x"
+    expect '^cache-control: no-store$' "$base/shared/$token"
+    expect '^referrer-policy: no-referrer$' "$base/shared/$token"
+    expect '^x-robots-tag: noindex, nofollow, noarchive$' "$base/shared/$token"
+    expect '^x-content-type-options: nosniff$' "$base/shared/$token"
+    expect "^link: </rage/api/shared/$token>; rel=\"alternate\"; type=\"application/json\"$" "$base/shared/$token"
+    expect '^x-robots-tag: noindex, nofollow, noarchive$' "$base/api/shared/$token"
   done
   exit $failed
 fi
@@ -50,6 +58,8 @@ long=$(head -c 40000 /dev/zero | tr '\0' a)
 for base in "$site" "$site/rage"; do
   expect '^HTTP/1.1 200' "$base/rooms/ABC234?leak-query"
   expect '^HTTP/1.1 200' "$base/shared/leak-share?leak-query"
+  expect '^HTTP/1.1 200' "$base/%73hared/leak-share"
+  expect '^HTTP/1.1 200' "$base/shared%2Fleak-share"
   expect '^HTTP/1.1 404' "$base/assets/missing.js?leak-query"
   expect '^HTTP/1.1 50[24]' "$base/api/meta?leak-query"
   expect '^HTTP/1.1 50[24]' "$base/api/shared/leak-share?leak-query"

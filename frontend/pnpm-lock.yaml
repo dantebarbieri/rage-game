@@ -186,8 +186,8 @@ importers:
   .:
     dependencies:
       '@danteb/accounts-client':
-        specifier: file:vendor/danteb-accounts-client-0.3.1.tgz
-        version: file:vendor/danteb-accounts-client-0.3.1.tgz
+        specifier: file:vendor/danteb-accounts-client-0.5.1.tgz
+        version: file:vendor/danteb-accounts-client-0.5.1.tgz
       '@fontsource/barlow-condensed':
         specifier: ^6.0.1
         version: 6.0.1
@@ -780,9 +780,9 @@ packages:
     resolution: {integrity: sha512-Ba/6lOf3owPUZdMZL2e28M8VRCJ9MTC8Kni0sIdTAneihvp+frPRIuVDBMktmpx2Wpk74ZH7OYQ+SZq+KN58Kg==}
     engines: {node: '>=6.9.0'}
 
-  '@danteb/accounts-client@file:vendor/danteb-accounts-client-0.3.1.tgz':
-    resolution: {integrity: sha512-gINe38FS0JxHOJS6b7FTvjmVdREx7hhOSasqH7dlR2aFfBSaHP29+yuYnOJRgdQXoygXmyuFo/EvUVMKcr5tLQ==, tarball: file:vendor/danteb-accounts-client-0.3.1.tgz}
-    version: 0.3.1
+  '@danteb/accounts-client@file:vendor/danteb-accounts-client-0.5.1.tgz':
+    resolution: {integrity: sha512-hgYH1dQ0HZeCNDKCndhKUUixjMeuB+2/SF3j84/GfRSzw2Ssz9hMTrPwOfvFFpr7B5iLDQNRifC8W1I9WwFbdg==, tarball: file:vendor/danteb-accounts-client-0.5.1.tgz}
+    version: 0.5.1
 
   '@exodus/bytes@1.16.0':
     resolution: {integrity: sha512-IcpW84uEn3N7ETtNZMlxKhfl6Pec8rUNGOTBtWbK1FKhJxIFAptZyVrvVRVBimAJxJCgc3PxepxkdWWG4DVzfA==}
@@ -4236,7 +4236,7 @@ snapshots:
       '@babel/helper-string-parser': 7.29.20
       '@babel/helper-validator-identifier': 7.29.20
 
-  '@danteb/accounts-client@file:vendor/danteb-accounts-client-0.3.1.tgz': {}
+  '@danteb/accounts-client@file:vendor/danteb-accounts-client-0.5.1.tgz': {}
 
   '@exodus/bytes@1.16.0': {}
 

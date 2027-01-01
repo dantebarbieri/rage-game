@@ -73,7 +73,7 @@ for (const players of [2, 4, 8]) {
     await tapCard(page, (await page.locator('.hand-card').getAttribute('data-card'))!);
     await main(page, /^(Play|Choose)$/).click();
     if (await page.getByRole('dialog').isVisible()) {
-      await page.getByRole('dialog').locator('button').filter({ hasText: /Red|Blue|High/ }).first().click();
+      await page.getByRole('dialog').locator('button').filter({ hasText: /^(Red|Blue|High)/ }).first().click();
       const high = page.getByRole('button', { name: /^High/ });
       if (await high.isVisible()) await high.click();
     }

@@ -71,7 +71,7 @@ export function Naming({
         {wild && picked && numbers ? (
           <>
             <div className="grid grid-cols-2 gap-3">
-              {(['high', 'low'] as const).map((end) => {
+              {(['low', 'high'] as const).map((end) => {
                 const choice = named(picked, end);
                 const { text, why } = wildOutcome(view, picked, end);
                 return (

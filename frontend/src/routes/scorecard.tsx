@@ -264,7 +264,7 @@ function PlayerEntry({
           )}
         </span>
       </p>
-      <button className="text-sm underline" onClick={() => setOverride(!detailed)}>
+      <button className="min-h-11 text-sm underline" onClick={() => setOverride(!detailed)}>
         {detailed ? 'Quick points' : 'Enter details'}
       </button>
       {!detailed ? (
@@ -273,7 +273,7 @@ function PlayerEntry({
           min={-1000000}
           max={1000000}
           aria-label={`${player.name}, points`}
-          className="block w-full rounded border p-2"
+          className="block w-full min-h-11 rounded border p-2 text-base"
           key={String(points)}
           defaultValue={points ?? ''}
           onBlur={(e) => {
@@ -323,7 +323,7 @@ function RoundEntry({ game, round, onChange }: { game: ManualGame; round: number
   return (
     <section aria-label="This round" className="space-y-2 rounded-xl border bg-card p-3 sm:p-4">
       <h2 className="title text-2xl">Round {round + 1}</h2>
-      <label>
+      <label className="flex min-h-11 items-center gap-2">
         <input
           type="checkbox"
           checked={preferred}

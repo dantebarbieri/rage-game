@@ -40,6 +40,12 @@ export function ruleInfo(rules: Partial<RuleOptions>): RuleInfo {
   return found;
 }
 
+/** Points for a round played with real cards, counted by the settings. */
+export const scoreHand = (
+  rules: RuleOptions,
+  hand: { bid: number; tricks: number; bonus: number; mad: number; challenge: number },
+): number => wasm.score_hand(JSON.stringify(rules), JSON.stringify(hand));
+
 export const inspectSave = (text: string): SaveInfo => JSON.parse(wasm.inspect_save(text));
 
 /** A game on this device, with hidden cards kept inside WASM until asked for. */

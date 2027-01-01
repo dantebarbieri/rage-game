@@ -25,6 +25,9 @@ export interface GameInfo {
   min_players: number;
   max_players: number;
   num_rounds: number;
+  /** How many of each are in the deck. */
+  bonus_cards: number;
+  mad_cards: number;
   defaults: RuleOptions;
   settings: Setting[];
 }
@@ -178,6 +181,9 @@ export interface RuleInfo {
   rules: RuleOptions;
   may_be_rated: boolean;
   challenge_values: ChallengeValues;
+  has_challenges: boolean;
+  /** Cards in each hand, round by round. */
+  hand_sizes: number[];
   /** The bots that play with these settings. */
   strategies: StrategyInfo[];
 }

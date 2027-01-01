@@ -27,6 +27,7 @@ const Context = createContext<Online>({ meta: null, unreachable: false, retry: (
 const ACCOUNT_MS = 2000;
 /** How often the server is asked again while it cannot check an account, once a second. */
 const BUSY_TRIES = 3;
+const isShared = (pathname: string) => pathname.startsWith('/shared/') || pathname === '/scorecard/shared';
 const NOBODY: AccountState = { status: 'idle', account: null, games: [], matchmaking: null };
 
 /**
@@ -52,10 +53,10 @@ export function OnlineProvider({ children }: { children: ReactNode }) {
     };
   }, [tries]);
 
-  // Someone who follows a link to a replay is not asked who they are, until they go on to the game.
+  // Someone who follows a link to a shared game is not asked who they are, until they go on to the game.
   const { pathname } = useLocation();
-  const [watching, setWatching] = useState(() => pathname.startsWith('/shared/'));
-  if (watching && !pathname.startsWith('/shared/')) setWatching(false);
+  const [watching, setWatching] = useState(() => isShared(pathname));
+  if (watching && !isShared(pathname)) setWatching(false);
   const enabled = !watching && !!meta?.accounts;
   useEffect(() => {
     if (!enabled) return;

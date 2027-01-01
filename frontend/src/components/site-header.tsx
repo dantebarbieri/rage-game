@@ -7,6 +7,8 @@ import { cn } from '@/lib/utils';
 
 /** Where people choose between this game and the others, outside this app. */
 export const ALL_GAMES = '/';
+/** Everyone's finished games, in all games. */
+export const HISTORY = '/accounts/history';
 
 const LINKS = [
   { to: '/play', label: 'Play' },

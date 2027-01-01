@@ -107,7 +107,11 @@ export function RoundResults({ view, bots = [] }: { view: GameView; bots?: (Seat
 }
 
 /** Points per round and running totals. */
-export function ScoreSheet({ view }: { view: GameView }) {
+export function ScoreSheet({
+  view,
+}: {
+  view: Pick<GameView, 'player_names' | 'viewer' | 'phase' | 'results' | 'totals' | 'challenge_points'>;
+}) {
   const best = Math.max(...view.totals);
   // Eight columns leave no room for the check, so the bold number and its green field have to do.
   const crowded = view.player_names.length > 5;
@@ -147,8 +151,10 @@ export function ScoreSheet({ view }: { view: GameView }) {
                   <span className={cn('block', r.bid === r.tricks && 'font-bold')}>{change(r.points)}</span>
                   <span className="flex items-center justify-end gap-0.5 text-xs text-muted-foreground">
                     {r.bid === r.tricks && <Check aria-label="Exact," className={cn('size-3 shrink-0 text-made', crowded && 'max-sm:hidden')} strokeWidth={4} />}
-                    <span aria-hidden>
-                      {r.tricks}/{r.bid}
+                    {/* "10/10" is wider than an eighth of the smallest phone, so it may break. */}
+                    <span aria-hidden className="min-w-0 whitespace-normal">
+                      {r.tricks}/<wbr />
+                      {r.bid}
                     </span>
                     <span className="sr-only">
                       won {r.tricks}, bid {r.bid}

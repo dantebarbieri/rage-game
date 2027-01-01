@@ -268,6 +268,7 @@ struct Frame {
 
 #[derive(Serialize)]
 struct ReplayInfo {
+    reviewable: bool,
     rules: RuleOptions,
     seats: Vec<Seat>,
     /// Actions in the game: frames run from 0 to this number.
@@ -279,6 +280,7 @@ struct ReplayInfo {
 /// Steps through a saved game.
 #[wasm_bindgen]
 pub struct Replay {
+    reviewable: bool,
     save: SavedGame,
     at: usize,
     game: Game,
@@ -290,7 +292,7 @@ impl Replay {
     #[wasm_bindgen(constructor)]
     pub fn new(text: &str) -> Js<Replay> {
         let save = SavedGame::parse(text)?;
-        save.game()?;
+        let reviewable = save.game()?.is_over() && save.is_current();
         let later = save
             .actions
             .iter()
@@ -299,6 +301,7 @@ impl Replay {
             .map(|(at, _)| at + 1);
         let rounds = std::iter::once(0).chain(later).collect();
         Ok(Replay {
+            reviewable,
             game: save.game_at(0)?,
             save,
             at: 0,
@@ -308,11 +311,16 @@ impl Replay {
 
     pub fn info(&self) -> Js<String> {
         json(&ReplayInfo {
+            reviewable: self.reviewable,
             rules: self.save.rules,
             seats: self.save.seats.clone(),
             actions: self.save.actions.len(),
             rounds: self.rounds.clone(),
         })
+    }
+
+    pub fn review(&self, player: usize) -> Js<String> {
+        json(&self.save.review(player)?)
     }
 
     /// The table after `index` actions, as `viewer` saw it, or with all hands

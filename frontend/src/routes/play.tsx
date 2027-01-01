@@ -391,6 +391,12 @@ export function GameRoute() {
             >
               Watch the replay
             </Button>
+            <Button size="lg" variant="secondary" onClick={() => {
+              setReplay(game.save());
+              navigate('/replay?review');
+            }}>
+              Review decisions
+            </Button>
             <Button size="lg" variant="secondary" asChild>
               <Link to="/play">Your games</Link>
             </Button>

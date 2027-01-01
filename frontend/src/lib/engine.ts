@@ -6,6 +6,7 @@ import type {
   PlayerAction,
   ReplayFrame,
   ReplayInfo,
+  Review,
   RuleInfo,
   RuleOptions,
   SaveInfo,
@@ -93,6 +94,10 @@ export class Replay {
 
   frame(index: number, viewer: number | null): ReplayFrame {
     return JSON.parse(this.inner.frame(index, viewer ?? undefined));
+  }
+
+  review(player: number): Review | null {
+    return JSON.parse(this.inner.review(player));
   }
 }
 

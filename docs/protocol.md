@@ -160,6 +160,14 @@ tokens cannot be checked, everything that would be 404 is 503 for someone who se
 `GameHistory`. A seat may also have `account_id` and `"forfeited": true`. An abandoned game
 has `"finished": false` and `"place": null`.
 
+### Decision reviews
+
+Review runs on the device for any finished replay with a current engine revision. When a
+signed-in player reviews their own seat in private history, the page may send a best-effort
+`PUT /v1/me/reviews/rage/{ref}` to accounts with `seat`, analyzer `version`, `decisions`,
+`rating`, `lower` and `upper`. This requires a history UUID and an estimate. Shared links and
+device-only saves make no such request. No cards, actions or names are sent by review.
+
 ### Shared replays
 
 Someone who played a finished game with an account can share it, also one handed in from a device. `share` answers

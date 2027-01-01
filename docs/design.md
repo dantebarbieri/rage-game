@@ -256,6 +256,36 @@ The rest are as quick as Counter.
 
 ## Browser bindings
 
+### Finished game review
+
+For each bid, legal play or replacement with a choice, `SavedGame::review` rebuilds the
+seat's `StrategyView` before the action. Mastermind's dealer samples 32 to 128 worlds from
+that view, using a separate fixed stream per action and seat. Every legal option plays out on
+every sample with the quick bots. They never bluff or challenge. We skip those decisions,
+answers, passes and forced moves. A seat includes any stand-in or timed move. This compares
+round margin (points minus the opponents' mean) and exact bids. It cannot predict the final
+standings, and the best of many noisy estimates tends to look too good.
+
+Deal luck counts opening trumps and Wilds across rounds. For each round, multiply the hand
+size by their fraction of the pack after removing the opening flips. The count is independent
+of how people played. It captures only one aspect of luck and has no direct weight in the estimate.
+
+For a rough one-game Elo equivalent we average the shortfall in expected margin from the best
+choice, including zeros. Default settings only, at least 25 decisions. Reproduce with:
+
+```sh
+cargo run -j2 --release -p rage-core --example review | uv run --no-project python scripts/review-calibration.py
+```
+
+For each table size, rotate the rated bots for 42 games. Sort seat losses into seven equal
+groups and interpolate between their mean losses and mean display ratings from `bots.json`,
+pooling adjacent groups where a higher loss had a higher mean rating and
+clamping at either end. The range uses the 90th percentile absolute error in 14 further games
+per size. These are small bot samples, with correlated seats and limited playing styles. The
+range has no guaranteed coverage for people. No results go into matchmaking or official ratings.
+
+### Engine interface
+
 `rage-wasm` passes JSON strings and holds no rules.
 
 - `game_info()` gives table sizes and the settings with their names. `rule_info(rules)`

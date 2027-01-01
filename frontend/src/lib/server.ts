@@ -45,6 +45,8 @@ export interface MyRoom {
 }
 
 export interface ReplaySeat {
+  seat?: number;
+  account_id?: string;
   display_name: string;
   bot_strategy?: string;
   forfeited?: boolean;

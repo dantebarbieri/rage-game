@@ -8,6 +8,7 @@ import type { GameSeed, PlayerAction, RuleOptions, Seat } from '@/types';
 
 const KEY = 'rage.history-queue';
 const OWNER_KEY = 'rage.history-owner';
+const REFS = 'rage.history-refs';
 const MAX_WAITING = 50;
 const BASE_MS = 30_000;
 const MAX_MS = 60 * 60_000;
@@ -29,6 +30,21 @@ interface Waiting {
   owner: string | null;
   tries: number;
   next: number;
+}
+
+interface Receipt { id: string; owner: string; ref: string; seat: number }
+
+function receipts(): Receipt[] {
+  try {
+    const rows = JSON.parse(localStorage.getItem(REFS) ?? '[]');
+    return Array.isArray(rows) ? rows : [];
+  } catch {
+    return [];
+  }
+}
+
+export function historyReceipt(id: string, owner: string) {
+  return receipts().find(row => row?.owner === owner && row.id === id);
 }
 
 /** What to send for a finished game, or null for one that has no place in a history. */
@@ -126,6 +142,15 @@ async function deliver(submission: Submission, owner: string, getToken: GetToken
       body: JSON.stringify(submission),
     });
     if (res.status === 401) continue;
+    if (res.ok) {
+      try {
+        const { local_ref: ref } = await res.json();
+        if (typeof ref === 'string') {
+          const row = { id: submission.client_game_id, owner, ref, seat: submission.human_seat };
+          localStorage.setItem(REFS, JSON.stringify([row, ...receipts()].slice(0, MAX_WAITING)));
+        }
+      } catch { /* The game reached history even if its receipt could not be saved. */ }
+    }
     return res.ok || res.status === 409 || res.status === 422;
   }
   return false;

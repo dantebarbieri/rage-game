@@ -358,7 +358,8 @@ it knows.
 
 ### Scorecards
 
-`/scorecard` keeps score for a game played with real cards. People enter each bid, the tricks won,
+`/scorecard` keeps score for a game played with real cards. Quick scores have points only, with no
+entry or bid accuracy claim. In detailed mode people enter each bid, the tricks won,
 the Bonus and Mad cards and, with Challenges, what challenges moved. The engine counts the points by
 the chosen settings. Totals that cannot be right are pointed out but never refused: the people at
 the table know better. Sheets stay in `rage.scorecards` on the device, signed out and offline too.

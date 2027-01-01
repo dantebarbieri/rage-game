@@ -107,11 +107,7 @@ export function RoundResults({ view, bots = [] }: { view: GameView; bots?: (Seat
 }
 
 /** Points per round and running totals. */
-export function ScoreSheet({
-  view,
-}: {
-  view: Pick<GameView, 'player_names' | 'viewer' | 'phase' | 'results' | 'totals' | 'challenge_points'>;
-}) {
+export function ScoreSheet({ view }: { view: import('@/lib/scorecard').SheetView }) {
   const best = Math.max(...view.totals);
   // Eight columns leave no room for the check, so the bold number and its green field have to do.
   const crowded = view.player_names.length > 5;
@@ -146,22 +142,30 @@ export function ScoreSheet({
               <th scope="row" className="py-1.5 pr-1 text-left font-normal">
                 {at + 1}
               </th>
-              {round.map((r, i) => (
-                <td key={i} className={cn('border-x-2 border-card py-1.5 text-right whitespace-nowrap sm:px-2', r.bid === r.tricks && 'bg-made/15')}>
-                  <span className={cn('block', r.bid === r.tricks && 'font-bold')}>{change(r.points)}</span>
-                  <span className="flex items-center justify-end gap-0.5 text-xs text-muted-foreground">
-                    {r.bid === r.tricks && <Check aria-label="Exact," className={cn('size-3 shrink-0 text-made', crowded && 'max-sm:hidden')} strokeWidth={4} />}
-                    {/* "10/10" is wider than an eighth of the smallest phone, so it may break. */}
-                    <span aria-hidden className="min-w-0 whitespace-normal">
-                      {r.tricks}/<wbr />
-                      {r.bid}
+              {round.map((r, i) =>
+                r.bid === null ? (
+                  <td key={i} className="py-1.5 text-right sm:px-2">
+                    {change(r.points)}
+                  </td>
+                ) : (
+                  <td key={i} className={cn('border-x-2 border-card py-1.5 text-right whitespace-nowrap sm:px-2', r.bid === r.tricks && 'bg-made/15')}>
+                    <span className={cn('block', r.bid === r.tricks && 'font-bold')}>{change(r.points)}</span>
+                    <span className="flex items-center justify-end gap-0.5 text-xs text-muted-foreground">
+                      {r.bid === r.tricks && (
+                        <Check aria-label="Exact," className={cn('size-3 shrink-0 text-made', crowded && 'max-sm:hidden')} strokeWidth={4} />
+                      )}
+                      {/* "10/10" is wider than an eighth of the smallest phone, so it may break. */}
+                      <span aria-hidden className="min-w-0 whitespace-normal" title={`Bonus: ${r.bonus}, Mad: ${r.mad}, Challenge: ${r.challenge_points}`}>
+                        {r.tricks}/<wbr />
+                        {r.bid}
+                      </span>
+                      <span className="sr-only">
+                        won {r.tricks}, bid {r.bid}
+                      </span>
                     </span>
-                    <span className="sr-only">
-                      won {r.tricks}, bid {r.bid}
-                    </span>
-                  </span>
-                </td>
-              ))}
+                  </td>
+                ),
+              )}
             </tr>
           ))}
           {open && (
@@ -184,9 +188,7 @@ export function ScoreSheet({
             </th>
             {view.totals.map((total, i) => (
               <td key={i} className="px-0.5 py-1.5 text-right align-bottom sm:px-2">
-                {total === best && view.results.length > 0 && (
-                  <Crown aria-label="Highest" className="ml-auto block size-4" />
-                )}
+                {total === best && view.results.length > 0 && <Crown aria-label="Highest" className="ml-auto block size-4" />}
                 {total}
               </td>
             ))}

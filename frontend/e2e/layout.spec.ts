@@ -168,3 +168,26 @@ for (const path of ['./', './play', './online', './rules', './simulator', './rep
     expect(await findings(page)).toEqual([]);
   });
 }
+
+for (const players of [2, 8]) {
+  test(`a scorecard with challenges fits every phone with ${players} players`, async ({ page }) => {
+    test.setTimeout(120_000);
+    const seats = crowd.slice(0, players).map(({ name }, i) => ({ seatId: `s${i + 1}`, name }));
+    const entry = { bid: 10, tricks: 10, bonus: 3, mad: 0, challenge: -50 };
+    const full = {
+      scores: Object.fromEntries(seats.map((s) => [s.seatId, -15])),
+      entries: Object.fromEntries(seats.map((s) => [s.seatId, entry])),
+    };
+    const sheet = {
+      version: 1, kind: 'manual', game: 'rage', id: 'x1', startedAt: '2026-12-31T20:00:00Z', finishedAt: null, result: null,
+      players: seats, firstDealer: 0, details: CHALLENGES,
+      rounds: Array.from({ length: 10 }, (_, r) => (r < 2 ? full : { scores: {}, entries: {} })),
+    };
+    await page.addInitScript((text) => localStorage.setItem('rage.scorecards', text), JSON.stringify([sheet]));
+    await page.goto('scorecard/x1');
+    await expect(page.getByRole('heading', { name: 'Round 3' })).toBeVisible();
+    expect(await findings(page)).toEqual([]);
+    await page.getByRole('button', { name: 'Round 1, done' }).click();
+    expect(await findings(page)).toEqual([]);
+  });
+}

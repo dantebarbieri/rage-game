@@ -260,6 +260,7 @@ The rest are as quick as Counter.
 
 - `game_info()` gives table sizes and the settings with their names. `rule_info(rules)`
   checks settings, fills in defaults and lists the bots for them.
+- `score_hand(rules, hand)` counts a round that was played with real cards.
 - `LocalGame` holds every hidden card. The page asks for one player's view at a time.
   `bot_act()` makes one move of any bot, which may be a challenge between two cards. The page
   should leave time between moves for people to challenge.
@@ -354,6 +355,19 @@ token is out of reach, the page waits and tries again. It never falls back to a 
 it knows.
 
 [calibration.md](calibration.md) says how the bots got their ratings.
+
+### Scorecards
+
+`/scorecard` keeps score for a game played with real cards. People enter each bid, the tricks won,
+the Bonus and Mad cards and, with Challenges, what challenges moved. The engine counts the points by
+the chosen settings. Totals that cannot be right are pointed out but never refused: the people at
+the table know better. Sheets stay in `rage.scorecards` on the device, signed out and offline too.
+
+A finished sheet saved to an account opens from its history at `/scorecard/history/:id` and from a
+public link at `/scorecard/shared#<token>`, both with the score sheet every game has. The public page
+starts no account, and its token comes after the `#` so that it reaches no server's log. Links and
+what Accounts keeps are in
+[`manual-games.md`](https://github.com/dantebarbieri/game-accounts/blob/main/docs/manual-games.md).
 
 ### Shared replays
 

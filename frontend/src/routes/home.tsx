@@ -14,6 +14,7 @@ const PAGES = [
   },
   { to: '/online', title: 'Play online', text: 'Send your friends a link. Bots can fill the empty seats.' },
   { to: '/rules', title: 'Learn the rules', text: 'Two minutes to read, with a round to try it out.' },
+  { to: '/scorecard', title: 'Score a table game', text: 'Playing with real cards? Enter bids and tricks, and the points add up.' },
   { to: '/simulator', title: 'Let the bots fight', text: 'Run thousands of games and watch any of them.' },
 ];
 
@@ -59,7 +60,7 @@ export default function HomeRoute() {
           ))}
         </div>
       </section>
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
         {PAGES.map(({ to, title, text }) => (
           <Link key={to} to={to} className="group rounded-xl border bg-card p-5 hover:border-ring">
             <h2 className="title text-2xl group-hover:underline">{title}</h2>

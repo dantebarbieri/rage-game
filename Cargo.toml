@@ -5,8 +5,8 @@ resolver = "3"
 # The only pin for shared accounts: the browser package in frontend/vendor is
 # built from it too, by frontend/scripts/vendor-accounts.mjs.
 [workspace.dependencies]
-game-accounts = { git = "https://github.com/dantebarbieri/game-accounts", rev = "24aced1c67026254203dd3efb6ba4bd127b71b6d" }
-game-ratings = { git = "https://github.com/dantebarbieri/game-accounts", rev = "24aced1c67026254203dd3efb6ba4bd127b71b6d" }
+game-accounts = { git = "https://github.com/dantebarbieri/game-accounts", rev = "830d15a505b93a7406a11bbd04a17b55044a49e0" }
+game-ratings = { git = "https://github.com/dantebarbieri/game-accounts", rev = "830d15a505b93a7406a11bbd04a17b55044a49e0" }
 
 [profile.release]
 opt-level = 3

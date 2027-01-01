@@ -31,6 +31,9 @@ struct GameInfo {
     min_players: usize,
     max_players: usize,
     num_rounds: usize,
+    /// How many of each are in the deck.
+    bonus_cards: u8,
+    mad_cards: u8,
     defaults: RuleOptions,
     settings: &'static [Setting],
 }
@@ -42,6 +45,8 @@ pub fn game_info() -> Js<String> {
         min_players: Rules::MIN_PLAYERS,
         max_players: Rules::MAX_PLAYERS,
         num_rounds: Rules::NUM_ROUNDS,
+        bonus_cards: Card::BONUS.copies(),
+        mad_cards: Card::MAD.copies(),
         defaults: RuleOptions::default(),
         settings: &SETTINGS,
     })
@@ -54,6 +59,9 @@ struct RuleInfo {
     may_be_rated: bool,
     /// Points a challenge moves. Not a setting.
     challenge_values: ChallengeValues,
+    has_challenges: bool,
+    /// Cards in each hand, round by round.
+    hand_sizes: Vec<usize>,
     strategies: Vec<Bot>,
 }
 
@@ -83,10 +91,15 @@ fn rating(bots: &serde_json::Value, strategy: &str, rules: &RuleOptions) -> Opti
 pub fn rule_info(rules: &str) -> Js<String> {
     let rules = RuleOptions::parse(rules)?;
     let ratings = serde_json::from_str(BOTS)?;
+    let engine = Rules::from(rules);
     json(&RuleInfo {
         rules,
         may_be_rated: rules.may_be_rated(),
-        challenge_values: Rules::from(rules).challenge_values(),
+        challenge_values: engine.challenge_values(),
+        has_challenges: engine.has_challenges(),
+        hand_sizes: (0..Rules::NUM_ROUNDS)
+            .map(|r| engine.hand_size(r))
+            .collect(),
         strategies: strategies_for(&rules)
             .iter()
             .map(|s| Bot {
@@ -95,6 +108,25 @@ pub fn rule_info(rules: &str) -> Js<String> {
             })
             .collect(),
     })
+}
+
+/// What a player did in a round at a real table, as written on a scorecard.
+#[derive(Deserialize)]
+struct TableHand {
+    bid: usize,
+    tricks: usize,
+    bonus: usize,
+    mad: usize,
+    /// Won and lost with challenges.
+    challenge: i32,
+}
+
+/// Points for a round that was played with real cards.
+#[wasm_bindgen]
+pub fn score_hand(rules: &str, hand: &str) -> Js<i32> {
+    let hand: TableHand = parse(hand)?;
+    let rules = Rules::from(RuleOptions::parse(rules)?);
+    Ok(rules.round_points(hand.bid, hand.tricks, hand.bonus, hand.mad) + hand.challenge)
 }
 
 #[derive(Serialize)]
@@ -509,6 +541,21 @@ mod tests {
         let values = json!({"shown": 5, "gave_in": 10, "right": 5, "wrong": 5});
         assert_eq!(open["challenge_values"], values);
         assert!(open["strategies"].to_string().contains("Fibber"));
+    }
+
+    #[test]
+    fn a_hand_from_a_real_table_is_scored_by_its_settings() {
+        let score = |rules: &str, hand: Value| {
+            score_hand(rules, &hand.to_string()).unwrap_or_else(|_| panic!("no score"))
+        };
+        let zero = json!({"bid": 0, "tricks": 0, "bonus": 0, "mad": 0, "challenge": 0});
+        assert_eq!(score("{}", zero.clone()), 10);
+        assert_eq!(score(r#"{"scoring":"classic"}"#, zero), 5);
+        let miss = json!({"bid": 3, "tricks": 4, "bonus": 2, "mad": 1, "challenge": -5});
+        assert_eq!(score("{}", miss), -1);
+        let info = read(rule_info("{}"));
+        assert_eq!(info["has_challenges"], false);
+        assert_eq!(info["hand_sizes"], json!([10, 9, 8, 7, 6, 5, 4, 3, 2, 1]));
     }
 
     #[test]

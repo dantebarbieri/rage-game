@@ -21,9 +21,6 @@ async function finishedGame(page: Page): Promise<Finished> {
   return game;
 }
 
-/** The title bar of the shared dialog is a `header`, which axe takes for another one of the page. */
-const DIALOG = ['landmark-no-duplicate-banner', 'landmark-unique'];
-
 const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name });
 const link = (page: Page) => page.getByRole('textbox', { name: 'Link to this game' });
 
@@ -129,11 +126,11 @@ test('sharing fits the smallest phone, light and dark', async ({ page }, { proje
   test.skip(project.name.startsWith('desktop'), 'Only for phones');
   const game = await finishedGame(page);
   await page.setViewportSize({ width: 320, height: 568 });
-  const fits = async (except: string[] = []) => {
+  const fits = async () => {
     for (const colorScheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme });
       await expect.poll(() => page.evaluate(audit)).toEqual([]);
-      await axe(page, `${page.url()} ${colorScheme}`, except);
+      await axe(page, `${page.url()} ${colorScheme}`);
     }
     // With text twice as large, a small phone still shows all of it.
     await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
@@ -143,10 +140,10 @@ test('sharing fits the smallest phone, light and dark', async ({ page }, { proje
   };
   await page.goto(`./replay/${game.id}`);
   await page.getByRole('button', { name: 'Share replay' }).click();
-  await fits(DIALOG);
+  await fits();
   await page.getByRole('button', { name: 'Make a link' }).click();
   await expect(link(page)).toBeVisible();
-  await fits(DIALOG);
+  await fits();
   const url = await link(page).inputValue();
   await page.goto(url);
   await expect(heading(page, 'A game shared by Robin')).toBeVisible();

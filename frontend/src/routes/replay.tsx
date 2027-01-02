@@ -101,7 +101,7 @@ export function ReplayViewer({ text, bots: given, ...review }: ReviewProps & { t
 
   return (
     <div className="space-y-4">
-      {replay.info.reviewable && <GameReview key={text} replay={replay} {...review} go={(at, seat) => {
+      {replay.info.reviewable && <GameReview key={text} replay={replay} {...review} position={index} viewer={viewer} pause={() => setPlaying(false)} go={(at, seat) => {
         setViewer(seat);
         go(at);
       }} />}

@@ -216,6 +216,7 @@ export interface Forecast {
 
 export interface Review {
   decisions: {
+    grade: 'Brilliant' | 'Great' | 'Best' | 'Close' | 'Inaccuracy' | 'Mistake' | 'Blunder';
     index: number;
     round: number;
     actual: Forecast;

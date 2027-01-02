@@ -22,6 +22,7 @@ pub struct Forecast {
 
 #[derive(Debug, Serialize, PartialEq)]
 pub struct Decision {
+    pub grade: &'static str,
     pub index: usize,
     pub round: usize,
     pub actual: Forecast,
@@ -120,6 +121,31 @@ impl SavedGame {
     }
 }
 
+fn grade(gap: f32, error: f32, exact_sacrificed: f32) -> &'static str {
+    if gap.abs() < 1. || gap.abs() <= 2. * error {
+        "Close"
+    } else if gap >= 5. && gap > 3. * error && exact_sacrificed >= 0.1 {
+        "Brilliant"
+    } else if gap >= 3. {
+        "Great"
+    } else if gap > 0. {
+        "Best"
+    } else if gap > -3. {
+        "Inaccuracy"
+    } else if gap > -7. {
+        "Mistake"
+    } else {
+        "Blunder"
+    }
+}
+
+// Compare deals in pairs. Variation shared by both plays cancels out.
+fn paired_error(a: &[f32], b: &[f32], gap: f32) -> f32 {
+    let n = a.len() as f32;
+    let squares: f32 = a.iter().zip(b).map(|(x, y)| (x - y - gap).powi(2)).sum();
+    (squares / (n * (n - 1.))).sqrt()
+}
+
 fn compare(view: &StrategyView, index: usize, action: Action) -> Option<Decision> {
     let player = view.player;
     let choices: Vec<_> = match action {
@@ -160,10 +186,11 @@ fn compare(view: &StrategyView, index: usize, action: Action) -> Option<Decision
     let cards: usize = view.hand_sizes.iter().sum();
     let samples = (24000 / (cards * choices.len())).clamp(32, 128);
     let mut sums = vec![(0., 0.); choices.len()];
+    let mut margins = vec![Vec::new(); choices.len()];
     for _ in 0..samples {
         let world = dealer.deal();
         let base = Playout::new(view, &reading, &odds, &world);
-        for ((a, card), (margin, exact)) in choices.iter().zip(&mut sums) {
+        for (i, ((a, card), (margin, exact))) in choices.iter().zip(&mut sums).enumerate() {
             let mut p = base.clone();
             if let Some(c) = card {
                 p.play(reading.as_move(*c));
@@ -175,7 +202,9 @@ fn compare(view: &StrategyView, index: usize, action: Action) -> Option<Decision
                 .filter(|&s| s != player)
                 .map(|s| p.points(s))
                 .sum();
-            *margin += p.points(player) as f32 - others as f32 / (view.num_players - 1) as f32;
+            let score = p.points(player) as f32 - others as f32 / (view.num_players - 1) as f32;
+            margins[i].push(score);
+            *margin += score;
             *exact += f32::from(p.bids[player] == p.won[player]);
         }
     }
@@ -187,11 +216,16 @@ fn compare(view: &StrategyView, index: usize, action: Action) -> Option<Decision
     let other = (0..choices.len())
         .filter(|&i| i != actual)
         .max_by(|&i, &j| sums[i].0.total_cmp(&sums[j].0))?;
+    let played = forecast(actual);
+    let alternative = forecast(other);
+    let gap = played.margin - alternative.margin;
+    let error = paired_error(&margins[actual], &margins[other], gap);
     Some(Decision {
+        grade: grade(gap, error, alternative.exact - played.exact),
         index,
         round: view.round,
-        actual: forecast(actual),
-        alternative: forecast(other),
+        actual: played,
+        alternative,
         options: choices.len(),
         samples,
     })
@@ -205,6 +239,21 @@ mod tests {
         simulator::play_game,
         strategies::{Random, Steady},
     };
+
+    #[test]
+    fn small_or_uncertain_leads_and_losses_are_close() {
+        assert_eq!(paired_error(&[2., 12.], &[1., 11.], 1.), 0.);
+        assert_eq!(paired_error(&[2., 12.], &[0., 8.], 3.), 1.);
+        assert_eq!(grade(-0.9, 0., 0.), "Close");
+        assert_eq!(grade(-8., 4., 0.), "Close");
+        assert_eq!(grade(5., 2., 0.2), "Great");
+        assert_eq!(grade(5., 0., 0.), "Great");
+        assert_eq!(grade(5., 1., 0.1), "Brilliant");
+        assert_eq!(grade(1., 0., 0.), "Best");
+        assert_eq!(grade(-1., 0., 0.), "Inaccuracy");
+        assert_eq!(grade(-3., 0., 0.), "Mistake");
+        assert_eq!(grade(-7., 0., 0.), "Blunder");
+    }
 
     #[test]
     fn thin_samples_abstain() {

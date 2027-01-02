@@ -266,6 +266,14 @@ answers, passes and forced moves. A seat includes any stand-in or timed move. Th
 round margin (points minus the opponents' mean) and exact bids. It cannot predict the final
 standings, and the best of many noisy estimates tends to look too good.
 
+Replay grades compare the played option with the strongest other mean margin. Gaps under
+one point or within two paired standard errors are Close. A lead earns Best, Great at
+three points, or Brilliant at five if it exceeds three paired standard errors and gives
+up at least ten percentage points of exact-bid probability. A loss earns Inaccuracy,
+Mistake from three points and Blunder from seven. These are display thresholds, with no
+adjustment for multiple comparisons. The estimate still uses the original ungraded losses.
+Grade filters and replay arrows visit this seat's positions just before each decision.
+
 Deal luck counts opening trumps and Wilds across rounds. For each round, multiply the hand
 size by their fraction of the pack after removing the opening flips. The count is independent
 of how people played. It captures only one aspect of luck and has no direct weight in the estimate.

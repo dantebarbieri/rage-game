@@ -33,8 +33,22 @@ test('a whole game, its scores and its replay', async ({ page }) => {
   await page.getByRole('button', { name: 'Review decisions' }).click();
   await expect(page.getByText(/Single-game Elo/)).toBeVisible();
   await expect(page.getByText(/Deal luck/)).toBeVisible();
-  await page.getByRole('button', { name: /See move/ }).first().click();
+  const filters = page.getByRole('group', { name: 'Filter decisions' });
+  const category = filters.getByRole('button', { name: /^(?!All )\w+ ([2-9]|\d{2,})$/ }).first();
+  const count = Number((await category.getAttribute('aria-label'))!.split(' ').at(-1));
+  await category.click();
+  const links = page.getByRole('button', { name: /^See move / });
+  await expect(links).toHaveCount(count);
+  const positions = (await links.allTextContents()).map(s => String(Number(s.slice(9)) - 1));
+  await links.first().click();
   await expect(page.getByRole('region', { name: /hand$/ })).toHaveCount(1);
+  await expect(page.getByRole('slider')).toHaveValue(positions[0]);
+  await page.getByRole('button', { name: 'Next insight' }).click();
+  await expect(page.getByRole('slider')).toHaveValue(positions[1]);
+  await page.getByRole('button', { name: 'Previous insight' }).click();
+  await expect(page.getByRole('slider')).toHaveValue(positions[0]);
+  await page.getByLabel('See the game as').selectOption('');
+  await expect(page.getByRole('region', { name: 'Replay insights' })).toHaveCount(0);
 });
 
 const OTHERS: [string, Partial<RuleOptions>, string[]][] = [
